@@ -1,0 +1,5 @@
+{
+  "version": "1.0.4-ota-public",
+  "updatedAt": "2026-12-06T07:16:00Z",
+  "notes": "Realistic PBR internal engine/cabin textures plus public Cloud Run & GitHub Releases auto-update support."
+}

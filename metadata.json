@@ -1,0 +1,6 @@
+{
+  "name": "2020 Hyundai Accent SE 3D Studio",
+  "description": "Interactive hyper-realistic 3D showcase and configurator for the 2020 Hyundai Accent Standard Edition (SE), complete with studio photography generation, voice narration, and a product specialist assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

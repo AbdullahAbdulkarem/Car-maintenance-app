@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d1522" />
+      <stop offset="100%" stop-color="#06090f" />
+    </linearGradient>
+    <linearGradient id="ring" x1="96" y1="96" x2="416" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#002C5F" />
+    </linearGradient>
+    <linearGradient id="car" x1="112" y1="210" x2="400" y2="305" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="100%" stop-color="#94a3b8" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="192" stroke="url(#ring)" stroke-width="10" stroke-opacity="0.7" />
+  <circle cx="256" cy="256" r="168" stroke="#38bdf8" stroke-width="2" stroke-dasharray="10 10" stroke-opacity="0.35" />
+  <!-- Sleek 2020 Accent Sedan Silhouette -->
+  <path
+    d="M108 292 L126 254 C140 232 178 214 218 208 L292 206 C334 206 364 228 388 252 L406 266 C414 272 416 284 412 294 L394 298 L118 298 Z"
+    fill="url(#car)"
+  />
+  <!-- Cabin Glass Cutout -->
+  <path
+    d="M180 248 L218 220 L292 220 L342 248 Z"
+    fill="#090d14"
+  />
+  <!-- Cyan Stark Headlight & Accent Line -->
+  <path d="M138 272 L374 272" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" />
+  <!-- Wheels -->
+  <circle cx="174" cy="298" r="32" fill="#090c12" stroke="#e2e8f0" stroke-width="8" />
+  <circle cx="174" cy="298" r="10" fill="#38bdf8" />
+  <circle cx="342" cy="298" r="32" fill="#090c12" stroke="#e2e8f0" stroke-width="8" />
+  <circle cx="342" cy="298" r="10" fill="#38bdf8" />
+  <!-- Subtle 3D Label -->
+  <text x="256" y="388" text-anchor="middle" fill="#38bdf8" font-family="system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="6">ACCENT 3D</text>
+</svg>

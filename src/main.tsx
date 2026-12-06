@@ -1,0 +1,24 @@
+import { Capacitor } from '@capacitor/core';
+import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
+import App from './App.tsx';
+import './index.css';
+
+// Register offline-first auto-updating Service Worker in web/PWA mode.
+// Inside the native Android Capacitor APK, local files are already packed natively
+// and CapacitorUpdater handles automatic background OTA bundle updates.
+if (!Capacitor.isNativePlatform()) {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (registration) {
+        // Check for fresh web updates periodically while open
+        setInterval(() => {
+          registration.update().catch(() => {});
+        }, 10 * 60 * 1000);
+      }
+    },
+  });
+}
+
+createRoot(document.getElementById('root')!).render(<App />);
