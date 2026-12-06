@@ -122,16 +122,20 @@ export function isNewerBuildVersion(
     return false;
   }
 
-  const parseRunNumber = (v: string): number | null => {
-    const m = v.match(/^\d+\.\d+\.(\d+)/);
-    return m ? Number(m[1]) : null;
+  const parseSemver = (v: string): [number, number, number] | null => {
+    const m = v.match(/^(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
   };
 
-  const curNum = parseRunNumber(current);
-  const remNum = parseRunNumber(remote);
-  if (curNum !== null && remNum !== null) {
-    if (remNum !== curNum) return remNum > curNum;
-    // Same run number but different commit SHA -> treat as newer
+  const curVer = parseSemver(current);
+  const remVer = parseSemver(remote);
+  if (curVer && remVer) {
+    for (let i = 0; i < 3; i++) {
+      if (remVer[i] !== curVer[i]) {
+        return remVer[i] > curVer[i];
+      }
+    }
+    // Same major.minor.patch but different commit SHA/suffix -> treat as newer
     return current !== remote;
   }
 

@@ -1,13 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AccentViewport } from './components/AccentViewport';
-import { AndroidAppModal } from './components/AndroidAppModal';
-import { AudioGuideDrawer } from './components/AudioGuideDrawer';
 import { ComponentInspectorCard } from './components/ComponentInspectorCard';
 import { ControlDock } from './components/ControlDock';
-import { ModelImportDrawer } from './components/ModelImportDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PhotoStudioDrawer } from './components/PhotoStudioDrawer';
-import { SpecialistChatDrawer } from './components/SpecialistChatDrawer';
 import { useAppUpdater } from './hooks/useAppUpdater';
 import {
   CameraPresetId,
@@ -27,6 +22,27 @@ import {
 } from './domain/interactiveComponents';
 import { QualityMode, ResolvedQualityTier } from './domain/performanceProfile';
 import { CustomGlbSource } from './three/customGlbLoader';
+import { studioAudio } from './three/studioAudio';
+
+// Code-split secondary drawers & modals so initial mobile boot stays ultra-lean
+const PhotoStudioDrawer = lazy(() =>
+  import('./components/PhotoStudioDrawer').then((m) => ({ default: m.PhotoStudioDrawer })),
+);
+const AudioGuideDrawer = lazy(() =>
+  import('./components/AudioGuideDrawer').then((m) => ({ default: m.AudioGuideDrawer })),
+);
+const SpecialistChatDrawer = lazy(() =>
+  import('./components/SpecialistChatDrawer').then((m) => ({ default: m.SpecialistChatDrawer })),
+);
+const ModelImportDrawer = lazy(() =>
+  import('./components/ModelImportDrawer').then((m) => ({ default: m.ModelImportDrawer })),
+);
+const AndroidAppModal = lazy(() =>
+  import('./components/AndroidAppModal').then((m) => ({ default: m.AndroidAppModal })),
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
 
 type ActiveDrawer = 'none' | 'import' | 'photo' | 'audio' | 'chat';
 
@@ -36,14 +52,38 @@ const DEFAULT_BUNDLED_SOURCE: CustomGlbSource = {
   isBundledCar: true,
 };
 
+const PANEL_TOGGLE_KEYS: Array<keyof VehicleInteractiveState> = [
+  'doorsOpen',
+  'hoodOpen',
+  'trunkOpen',
+  'frontBumperOpen',
+  'rearBumperOpen',
+];
+
+const DETENT_CLICK_KEYS: Array<keyof VehicleInteractiveState> = [
+  'paintId',
+  'interiorId',
+  'environmentId',
+  'gearPosition',
+  'headlightsOn',
+  'hazardsOn',
+  'hologramMode',
+  'showCalloutPins',
+];
+
 export default function App() {
   const [vehicleState, setVehicleState] = useState<VehicleInteractiveState>(INITIAL_VEHICLE_STATE);
   const [resolvedQuality, setResolvedQuality] = useState<ResolvedQualityTier>('balanced');
   const [activeCamera, setActiveCamera] = useState<CameraPresetId>('hero-front');
   const [cameraTriggerNonce, setCameraTriggerNonce] = useState(0);
   const [selectedPartId, setSelectedPartId] = useState<InteractivePartId | null>(null);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  // Collapse bottom dock by default on mobile (< 768px) so the car owns ~90% of the screen on launch
+  const [dockCollapsed, setDockCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  );
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>('none');
+  const [mountedDrawers, setMountedDrawers] = useState<Set<ActiveDrawer>>(() => new Set());
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [androidModalOpen, setAndroidModalOpen] = useState(false);
   const updater = useAppUpdater();
 
@@ -68,21 +108,51 @@ export default function App() {
     Boolean(customModelSource.isBundledCar);
   const isExternalCustomModel = customSummary !== null && !isBundledHyundaiActive;
 
-  const handleCycleQuality = useCallback(() => {
-    setVehicleState((prev) => {
-      const currentEffective = prev.qualityMode === 'auto' ? resolvedQuality : prev.qualityMode;
-      const order: QualityMode[] = ['fast', 'balanced', 'ultra'];
-      const idx = order.indexOf(currentEffective);
-      const next = order[(idx + 1) % order.length];
-      return { ...prev, qualityMode: next };
-    });
-  }, [resolvedQuality]);
+  // Sync procedural studio audio with mute & live 1.6L engine RPM
+  useEffect(() => {
+    studioAudio.setMuted(!vehicleState.soundEnabled);
+  }, [vehicleState.soundEnabled]);
+
+  useEffect(() => {
+    studioAudio.updateEngine(vehicleState.engineRunning, vehicleState.engineRpmTarget);
+  }, [vehicleState.engineRunning, vehicleState.engineRpmTarget, vehicleState.soundEnabled]);
+
+  useEffect(() => {
+    return () => {
+      studioAudio.dispose();
+    };
+  }, []);
 
   const updateVehicleState = useCallback((patch: Partial<VehicleInteractiveState>) => {
-    setVehicleState((prev) => ({ ...prev, ...patch }));
+    setVehicleState((prev) => {
+      // Trigger tactile automotive sound effects for state transitions
+      let playedPanel = false;
+      for (const key of PANEL_TOGGLE_KEYS) {
+        if (key in patch && patch[key] !== prev[key]) {
+          studioAudio.playPanelThud(Boolean(patch[key]));
+          playedPanel = true;
+          break;
+        }
+      }
+      if (!playedPanel) {
+        for (const key of DETENT_CLICK_KEYS) {
+          if (key in patch && patch[key] !== prev[key]) {
+            studioAudio.playDetentClick();
+            break;
+          }
+        }
+      }
+      return { ...prev, ...patch };
+    });
+  }, []);
+
+  const handleSelectQuality = useCallback((mode: QualityMode) => {
+    studioAudio.playDetentClick();
+    setVehicleState((prev) => ({ ...prev, qualityMode: mode }));
   }, []);
 
   const selectCamera = useCallback((preset: CameraPresetId) => {
+    studioAudio.playDetentClick();
     setActiveCamera(preset);
     setCameraTriggerNonce((n) => n + 1);
     if (preset === 'engine-bay') {
@@ -94,6 +164,7 @@ export default function App() {
         ...prev,
         hoodOpen: true,
         engineCoverRemoved: true,
+        bodyXray: Math.max(prev.bodyXray, 0.85),
         engineExplode: prev.engineExplode < 0.5 ? 1 : prev.engineExplode,
       }));
     } else if (preset === 'stark-overview') {
@@ -111,12 +182,28 @@ export default function App() {
     setSelectedPartId(partId);
     setVehicleState((prev) => {
       const patch = computePartInteractionPatch(partId, prev);
-      return {
+      const next = {
         ...prev,
         ...patch,
         ...(spec?.requiresHoodOpen ? { hoodOpen: true } : {}),
         ...(spec?.requiresDoorsOpen ? { doorsOpen: true } : {}),
       };
+      if (
+        next.doorsOpen !== prev.doorsOpen ||
+        next.hoodOpen !== prev.hoodOpen ||
+        next.trunkOpen !== prev.trunkOpen
+      ) {
+        studioAudio.playPanelThud(
+          next.doorsOpen !== prev.doorsOpen
+            ? next.doorsOpen
+            : next.hoodOpen !== prev.hoodOpen
+              ? next.hoodOpen
+              : next.trunkOpen,
+        );
+      } else {
+        studioAudio.playDetentClick();
+      }
+      return next;
     });
   }, []);
 
@@ -126,6 +213,7 @@ export default function App() {
       setSelectedCustomPart(null);
       setSelectedPartId(partId);
       if (actuate) {
+        studioAudio.playDetentClick();
         setVehicleState((prev) => {
           const patch = computePartInteractionPatch(partId, prev);
           return {
@@ -136,6 +224,7 @@ export default function App() {
           };
         });
       } else if (spec) {
+        studioAudio.playDetentClick();
         setVehicleState((prev) => ({
           ...prev,
           ...(spec.requiresHoodOpen ? { hoodOpen: true } : {}),
@@ -144,6 +233,7 @@ export default function App() {
             ? {
                 hoodOpen: true,
                 engineCoverRemoved: true,
+                bodyXray: Math.max(prev.bodyXray, 0.85),
                 engineExplode: prev.engineExplode < 0.5 ? 1 : prev.engineExplode,
               }
             : {}),
@@ -172,7 +262,7 @@ export default function App() {
     setCustomLoading(false);
     setCustomError(null);
     setCustomSummary(summary);
-    setVehicleState((prev) => ({ ...prev, starkExplode: 0, engineExplode: 0 }));
+    setVehicleState((prev) => ({ ...prev, starkExplode: 0, engineExplode: 0, bodyXray: 0 }));
   }, []);
 
   const handleCustomModelError = useCallback((msg: string) => {
@@ -182,6 +272,7 @@ export default function App() {
   }, []);
 
   const handleUseBuiltInModel = useCallback(() => {
+    studioAudio.playDetentClick();
     setCustomModelSource(null);
     setCustomSummary(null);
     setCustomLoading(false);
@@ -194,6 +285,7 @@ export default function App() {
   }, []);
 
   const handleUseBundledHyundaiModel = useCallback(() => {
+    studioAudio.playDetentClick();
     setCustomLoading(true);
     setCustomError(null);
     setSelectedPartId(null);
@@ -206,6 +298,7 @@ export default function App() {
   }, []);
 
   const handleSelectCustomPart = useCallback((part: CustomPartInfo) => {
+    studioAudio.playDetentClick();
     setSelectedPartId(null);
     setSelectedCustomPart(part);
     setFocusCustomMeshReq((prev) => ({
@@ -228,6 +321,7 @@ export default function App() {
   }, []);
 
   const handleResetAll = useCallback(() => {
+    studioAudio.playDetentClick();
     setVehicleState(INITIAL_VEHICLE_STATE);
     setSelectedPartId(null);
     setSelectedCustomPart(null);
@@ -238,11 +332,11 @@ export default function App() {
   }, []);
 
   const handleFocusEngineBay = useCallback(() => {
-    setVehicleState((prev) => ({ ...prev, hoodOpen: true }));
+    setVehicleState((prev) => ({ ...prev, hoodOpen: true, bodyXray: Math.max(prev.bodyXray, 0.85) }));
     selectCamera('engine-bay');
   }, [selectCamera]);
 
-  // Keyboard shortcuts: 'H' toggles Cinema Mode, 'Escape' closes active inspector
+  // Keyboard shortcuts: 'H' toggles Cinema Mode, 'Escape' closes active inspector/modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -258,6 +352,7 @@ export default function App() {
       if (e.key === 'h' || e.key === 'H') {
         setDockCollapsed((prev) => !prev);
       } else if (e.key === 'Escape') {
+        setSettingsOpen(false);
         setSelectedPartId(null);
         setSelectedCustomPart(null);
       }
@@ -267,20 +362,26 @@ export default function App() {
   }, []);
 
   const handleSelectDrawer = useCallback((next: ActiveDrawer) => {
+    studioAudio.playDetentClick();
+    if (next !== 'none') {
+      setMountedDrawers((prev) => {
+        if (prev.has(next)) return prev;
+        const copy = new Set(prev);
+        copy.add(next);
+        return copy;
+      });
+    }
     setActiveDrawer(next);
-    if (next !== 'none' && next !== 'import') {
+    if (next !== 'none') {
       setDockCollapsed(true);
-    } else {
-      setDockCollapsed(false);
     }
   }, []);
 
   const navItems: Array<{ id: ActiveDrawer; label: string; shortLabel: string }> = [
-    { id: 'none', label: '3D Studio', shortLabel: '3D' },
-    { id: 'import', label: 'Import 3D', shortLabel: 'Import' },
+    { id: 'none', label: 'Studio', shortLabel: 'Studio' },
     { id: 'photo', label: 'Photo', shortLabel: 'Photo' },
     { id: 'audio', label: 'Audio', shortLabel: 'Audio' },
-    { id: 'chat', label: 'Specialist', shortLabel: 'Chat' },
+    { id: 'chat', label: 'Specialist', shortLabel: 'Ask' },
   ];
 
   const isExploded = vehicleState.starkExplode > 0.5;
@@ -289,6 +390,7 @@ export default function App() {
       updateVehicleState({
         starkExplode: 0,
         engineExplode: 0,
+        bodyXray: 0,
         frontBumperOpen: false,
         rearBumperOpen: false,
         hoodOpen: false,
@@ -301,6 +403,7 @@ export default function App() {
       updateVehicleState({
         starkExplode: 1,
         engineExplode: isExternalCustomModel ? 0 : 0.85,
+        bodyXray: isExternalCustomModel ? 0 : 0.82,
         hoodOpen: true,
         engineCoverRemoved: true,
         frontBumperOpen: true,
@@ -313,59 +416,61 @@ export default function App() {
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#080b10] text-slate-100">
-      {/* Strict 3-Zone Top Bar Contract: Brand — Clean Text Nav — 1 Primary Action */}
-      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-white/10 bg-[#090c12]/95 px-2.5 sm:gap-8 sm:px-6">
-        <h1 className="shrink-0 whitespace-nowrap font-[family-name:var(--font-display)] text-xs font-semibold tracking-tight text-white sm:text-base">
-          <span className="sm:hidden">Accent SE</span>
-          <span className="hidden sm:inline">2020 Hyundai Accent SE</span>
-        </h1>
+    <div className="relative h-screen w-screen overflow-hidden bg-[#07080a] text-neutral-100">
+      {/* Strict 3-Zone Top Bar Contract with Android Safe-Area Inset */}
+      <header className="pt-safe fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[#07080a]/95">
+        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-8 sm:px-6">
+          <h1 className="shrink-0 whitespace-nowrap font-[family-name:var(--font-display)] text-sm font-semibold tracking-tight text-white sm:text-base">
+            <span className="sm:hidden">Accent SE</span>
+            <span className="hidden sm:inline">2020 Hyundai Accent SE</span>
+          </h1>
 
-        <nav
-          aria-label="Studio Workspace Sections"
-          className="flex items-center gap-2.5 sm:gap-6"
-        >
-          {navItems.map((item) => {
-            const active = activeDrawer === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`nav-${item.id}`}
-                onClick={() => handleSelectDrawer(item.id)}
-                aria-current={active ? 'page' : undefined}
-                aria-label={item.label}
-                className={`relative shrink-0 whitespace-nowrap py-1 text-xs font-medium transition-colors sm:text-sm ${
-                  active ? 'text-white' : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <span className="sm:hidden">{item.shortLabel}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-                {active && (
-                  <span
-                    className="absolute inset-x-0 -bottom-[15px] h-[2px] bg-sky-400"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            data-testid="header-explode-cta"
-            onClick={handleHeaderPrimaryCta}
-            className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 sm:px-4 sm:text-xs ${
-              isExploded
-                ? 'border border-sky-400/60 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
-                : 'bg-[#002C5F] text-white hover:bg-[#003b7e]'
-            }`}
+          <nav
+            aria-label="Studio Workspace Sections"
+            className="flex items-center gap-3.5 sm:gap-7"
           >
-            <span className="sm:hidden">{isExploded ? 'Assemble' : 'Explode'}</span>
-            <span className="hidden sm:inline">{isExploded ? 'Reassemble' : 'Explode View'}</span>
-          </button>
+            {navItems.map((item) => {
+              const active = activeDrawer === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`nav-${item.id}`}
+                  onClick={() => handleSelectDrawer(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={item.label}
+                  className={`relative shrink-0 whitespace-nowrap py-2 text-xs font-medium transition-colors sm:text-sm ${
+                    active ? 'text-white' : 'text-neutral-400 hover:text-neutral-100'
+                  }`}
+                >
+                  <span className="sm:hidden">{item.shortLabel}</span>
+                  <span className="hidden sm:inline">{item.label}</span>
+                  {active && (
+                    <span
+                      className="absolute inset-x-0 -bottom-[11px] h-[2px] bg-white"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              data-testid="header-explode-cta"
+              onClick={handleHeaderPrimaryCta}
+              className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 sm:px-4 ${
+                isExploded
+                  ? 'border border-white/25 bg-white/12 text-white hover:bg-white/18'
+                  : 'bg-[#002C5F] text-white hover:bg-[#003b7e]'
+              }`}
+            >
+              <span className="sm:hidden">{isExploded ? 'Assemble' : 'Explode'}</span>
+              <span className="hidden sm:inline">{isExploded ? 'Reassemble' : 'Explode View'}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -387,6 +492,7 @@ export default function App() {
         data-rear-bumper={vehicleState.rearBumperOpen ? 'open' : 'closed'}
         data-stark-explode={String(Math.round(vehicleState.starkExplode * 100))}
         data-engine-explode={String(Math.round(vehicleState.engineExplode * 100))}
+        data-body-xray={String(Math.round(vehicleState.bodyXray * 100))}
         data-hologram={vehicleState.hologramMode ? 'on' : 'off'}
         data-pins={vehicleState.showCalloutPins ? 'on' : 'off'}
         data-custom-model={customSummary ? customSummary.fileName : 'built-in'}
@@ -416,12 +522,12 @@ export default function App() {
           onCustomModelError={handleCustomModelError}
           onDropGlbFile={(file) => {
             handleSelectCustomFile(file);
-            setActiveDrawer('import');
+            handleSelectDrawer('import');
           }}
         />
       </main>
 
-      {/* Contextual Floating Component Inspector Card (Built-In Accent OR Custom .GLB Mesh) */}
+      {/* Contextual Component Inspector Card (Bottom Sheet on mobile, Top-Left Card on desktop) */}
       {(selectedPartId || selectedCustomPart) && (activeDrawer === 'none' || activeDrawer === 'import') && (
         <ComponentInspectorCard
           partId={selectedPartId}
@@ -447,7 +553,7 @@ export default function App() {
         />
       )}
 
-      {/* Sleek Floating Bottom Studio HUD */}
+      {/* Sleek Touch-Swipeable OEM Bottom Sheet HUD */}
       <ControlDock
         state={vehicleState}
         resolvedQuality={resolvedQuality}
@@ -456,90 +562,119 @@ export default function App() {
         selectedPartId={selectedPartId}
         collapsed={dockCollapsed}
         rightDrawerOpen={activeDrawer === 'import'}
-        onToggleCollapsed={() => setDockCollapsed((c) => !c)}
+        onSetCollapsed={setDockCollapsed}
         onUpdateState={updateVehicleState}
-        onCycleQuality={handleCycleQuality}
         onSelectCamera={selectCamera}
         onInspectPart={handleInspectPartFromDock}
-        onResetAll={handleResetAll}
-        onOpenAudioGuide={() => handleSelectDrawer('audio')}
-        onOpenImportDrawer={() => handleSelectDrawer('import')}
-        onOpenAndroidApp={() => setAndroidModalOpen(true)}
+        onOpenSettings={() => {
+          studioAudio.playDetentClick();
+          setSettingsOpen(true);
+        }}
         hasAppUpdateReady={updater.status === 'ready-to-apply' && Boolean(updater.pendingBundleId)}
       />
 
-      {/* Contextual Slide-Over Drawers */}
-      <ModelImportDrawer
-        open={activeDrawer === 'import'}
-        onClose={() => handleSelectDrawer('none')}
-        customSummary={customSummary}
-        isBundledHyundai={isBundledHyundaiActive}
-        loading={customLoading}
-        error={customError}
-        selectedCustomMeshKey={selectedCustomPart?.meshKey ?? null}
-        isolatedCustomMeshKey={isolatedCustomMeshKey}
-        hiddenMeshKeys={hiddenCustomMeshKeys}
-        onSelectFile={handleSelectCustomFile}
-        onUseBuiltInModel={handleUseBuiltInModel}
-        onUseBundledHyundai={handleUseBundledHyundaiModel}
-        onSelectCustomPart={handleSelectCustomPart}
-        onToggleHidePart={handleToggleHideCustomPart}
-        onToggleIsolatePart={handleToggleIsolateCustomPart}
-      />
+      {/* Code-Split Contextual Slide-Over Drawers & Modals */}
+      <Suspense fallback={null}>
+        {mountedDrawers.has('import') && (
+          <ModelImportDrawer
+            open={activeDrawer === 'import'}
+            onClose={() => handleSelectDrawer('none')}
+            customSummary={customSummary}
+            isBundledHyundai={isBundledHyundaiActive}
+            loading={customLoading}
+            error={customError}
+            selectedCustomMeshKey={selectedCustomPart?.meshKey ?? null}
+            isolatedCustomMeshKey={isolatedCustomMeshKey}
+            hiddenMeshKeys={hiddenCustomMeshKeys}
+            onSelectFile={handleSelectCustomFile}
+            onUseBuiltInModel={handleUseBuiltInModel}
+            onUseBundledHyundai={handleUseBundledHyundaiModel}
+            onSelectCustomPart={handleSelectCustomPart}
+            onToggleHidePart={handleToggleHideCustomPart}
+            onToggleIsolatePart={handleToggleIsolateCustomPart}
+          />
+        )}
 
-      <PhotoStudioDrawer
-        open={activeDrawer === 'photo'}
-        onClose={() => handleSelectDrawer('none')}
-        vehicleState={vehicleState}
-      />
+        {mountedDrawers.has('photo') && (
+          <PhotoStudioDrawer
+            open={activeDrawer === 'photo'}
+            onClose={() => handleSelectDrawer('none')}
+            vehicleState={vehicleState}
+          />
+        )}
 
-      <AudioGuideDrawer
-        open={activeDrawer === 'audio'}
-        onClose={() => handleSelectDrawer('none')}
-        onSelectCamera={selectCamera}
-        onFocusEngineBay={handleFocusEngineBay}
-      />
+        {mountedDrawers.has('audio') && (
+          <AudioGuideDrawer
+            open={activeDrawer === 'audio'}
+            onClose={() => handleSelectDrawer('none')}
+            onSelectCamera={selectCamera}
+            onFocusEngineBay={handleFocusEngineBay}
+          />
+        )}
 
-      <SpecialistChatDrawer
-        open={activeDrawer === 'chat'}
-        onClose={() => handleSelectDrawer('none')}
-        vehicleState={vehicleState}
-      />
+        {mountedDrawers.has('chat') && (
+          <SpecialistChatDrawer
+            open={activeDrawer === 'chat'}
+            onClose={() => handleSelectDrawer('none')}
+            vehicleState={vehicleState}
+          />
+        )}
+
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            qualityMode={vehicleState.qualityMode}
+            resolvedQuality={resolvedQuality}
+            soundEnabled={vehicleState.soundEnabled}
+            hasAppUpdateReady={
+              updater.status === 'ready-to-apply' && Boolean(updater.pendingBundleId)
+            }
+            currentVersion={updater.currentVersion}
+            onSelectQuality={handleSelectQuality}
+            onToggleSound={() => updateVehicleState({ soundEnabled: !vehicleState.soundEnabled })}
+            onOpenImportDrawer={() => handleSelectDrawer('import')}
+            onOpenAndroidApp={() => setAndroidModalOpen(true)}
+            onResetAll={handleResetAll}
+          />
+        )}
+
+        {androidModalOpen && (
+          <AndroidAppModal
+            open={androidModalOpen}
+            onClose={() => setAndroidModalOpen(false)}
+            currentVersion={updater.currentVersion}
+            repoSlug={updater.repoSlug}
+            onSaveRepoSlug={updater.setRepoSlug}
+            updateStatus={updater.status}
+            remoteRelease={updater.remoteRelease}
+            pendingBundleId={updater.pendingBundleId}
+            errorMessage={updater.errorMessage}
+            releaseUrls={updater.releaseUrls}
+            onCheckUpdate={updater.checkForUpdate}
+            onApplyUpdate={updater.applyPendingUpdate}
+          />
+        )}
+      </Suspense>
 
       {/* Native Android APK OTA Update Ready Banner */}
       {updater.pendingBundleId && updater.status === 'ready-to-apply' && !androidModalOpen && (
         <div
           role="status"
-          className="fixed top-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-emerald-400/40 bg-[#0b1218]/95 px-4 py-2 text-xs text-emerald-100 shadow-2xl"
+          className="fixed top-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-white/20 bg-[#0b0d11]/95 px-4 py-2 text-xs text-neutral-100 shadow-2xl"
         >
           <span className="whitespace-nowrap">
-            New update ready ({updater.remoteRelease?.version})
+            Update ready · {updater.remoteRelease?.version}
           </span>
           <button
             type="button"
             onClick={() => updater.applyPendingUpdate()}
-            className="rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
+            className="rounded-md bg-[#002C5F] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#003b7e]"
           >
             Apply Now
           </button>
         </div>
       )}
-
-      {/* Android App & Auto-Updating APK Modal */}
-      <AndroidAppModal
-        open={androidModalOpen}
-        onClose={() => setAndroidModalOpen(false)}
-        currentVersion={updater.currentVersion}
-        repoSlug={updater.repoSlug}
-        onSaveRepoSlug={updater.setRepoSlug}
-        updateStatus={updater.status}
-        remoteRelease={updater.remoteRelease}
-        pendingBundleId={updater.pendingBundleId}
-        errorMessage={updater.errorMessage}
-        releaseUrls={updater.releaseUrls}
-        onCheckUpdate={updater.checkForUpdate}
-        onApplyUpdate={updater.applyPendingUpdate}
-      />
 
       <OfflineIndicator />
     </div>

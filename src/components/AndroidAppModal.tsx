@@ -56,6 +56,10 @@ export function AndroidAppModal({
   } | null>(null);
 
   useEffect(() => {
+    setRepoInput(repoSlug);
+  }, [repoSlug]);
+
+  useEffect(() => {
     if (!open || isNativeApk) return;
     let active = true;
     fetch('/api/apk-status', { cache: 'no-store' })
@@ -295,15 +299,26 @@ export function AndroidAppModal({
               </button>
 
               {releaseUrls && (
-                <a
-                  href={releaseUrls.releasePageUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs text-slate-400 transition-colors hover:text-sky-300"
-                >
-                  Releases
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+                <>
+                  <a
+                    href={releaseUrls.releasePageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs text-slate-400 transition-colors hover:text-sky-300"
+                  >
+                    Releases
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                  <a
+                    href={releaseUrls.actionsPageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs text-slate-400 transition-colors hover:text-sky-300"
+                  >
+                    Actions
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </>
               )}
             </div>
 

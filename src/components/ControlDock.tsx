@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Grid2x2,
   Layers,
   MapPin,
-  RotateCcw,
-  Smartphone,
-  Upload,
-  Volume2,
+  ScanEye,
+  Settings,
   Wrench,
 } from 'lucide-react';
 import {
@@ -26,16 +24,9 @@ import {
   getInteractivePartsByCategory,
   InteractivePartId,
 } from '../domain/interactiveComponents';
-import { QualityMode, ResolvedQualityTier } from '../domain/performanceProfile';
+import { ResolvedQualityTier } from '../domain/performanceProfile';
 
-type DockTab = 'disassemble' | 'engine' | 'cabin' | 'interact' | 'finish' | 'camera' | 'specs';
-
-const QUALITY_MODES: Array<{ id: QualityMode; label: string }> = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'fast', label: 'Fast' },
-  { id: 'balanced', label: 'Balanced' },
-  { id: 'ultra', label: 'Ultra' },
-];
+type DockTab = 'explore' | 'engine' | 'finish' | 'cabin';
 
 interface ControlDockProps {
   state: VehicleInteractiveState;
@@ -45,15 +36,11 @@ interface ControlDockProps {
   selectedPartId: InteractivePartId | null;
   collapsed: boolean;
   rightDrawerOpen?: boolean;
-  onToggleCollapsed: () => void;
+  onSetCollapsed: (collapsed: boolean) => void;
   onUpdateState: (patch: Partial<VehicleInteractiveState>) => void;
-  onCycleQuality: () => void;
   onSelectCamera: (preset: CameraPresetId) => void;
   onInspectPart: (partId: InteractivePartId, actuate?: boolean) => void;
-  onResetAll: () => void;
-  onOpenAudioGuide: () => void;
-  onOpenImportDrawer: () => void;
-  onOpenAndroidApp: () => void;
+  onOpenSettings: () => void;
   hasAppUpdateReady?: boolean;
 }
 
@@ -61,6 +48,13 @@ const EXTERIOR_PARTS = getInteractivePartsByCategory('exterior');
 const ENGINE_INTERNAL_PARTS = getInteractivePartsByCategory('engine-internal');
 const ENGINE_PARTS = getInteractivePartsByCategory('engine');
 const CABIN_PARTS = getInteractivePartsByCategory('cabin');
+
+const TABS: Array<{ id: DockTab; label: string }> = [
+  { id: 'explore', label: 'Explore' },
+  { id: 'engine', label: 'Engine' },
+  { id: 'finish', label: 'Finish' },
+  { id: 'cabin', label: 'Cabin' },
+];
 
 export function ControlDock({
   state,
@@ -70,70 +64,46 @@ export function ControlDock({
   selectedPartId,
   collapsed,
   rightDrawerOpen = false,
-  onToggleCollapsed,
+  onSetCollapsed,
   onUpdateState,
-  onCycleQuality,
   onSelectCamera,
   onInspectPart,
-  onResetAll,
-  onOpenAudioGuide,
-  onOpenImportDrawer,
-  onOpenAndroidApp,
+  onOpenSettings,
   hasAppUpdateReady = false,
 }: ControlDockProps) {
-  const [activeTab, setActiveTab] = useState<DockTab>('disassemble');
+  const [activeTab, setActiveTab] = useState<DockTab>('explore');
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dragStartYRef = useRef<number | null>(null);
+  const dragMovedRef = useRef(false);
 
-  const tabs: Array<{ id: DockTab; label: string }> = [
-    { id: 'disassemble', label: 'Disassemble' },
-    { id: 'engine', label: 'Engine' },
-    { id: 'cabin', label: 'Cabin' },
-    { id: 'interact', label: 'Exterior' },
-    { id: 'finish', label: 'Finish' },
-    { id: 'camera', label: 'Studio' },
-    { id: 'specs', label: 'Specs' },
-  ];
+  const isCarExploded = state.starkExplode > 0.5;
+  const isEngineExploded = state.engineExplode > 0.5;
+  const isXrayActive = state.bodyXray > 0.12;
 
   const handleTabSelect = (tabId: DockTab) => {
     setActiveTab(tabId);
     if (!customSummary) {
       if (tabId === 'engine') {
-        onUpdateState({ hoodOpen: true });
+        onUpdateState({
+          hoodOpen: true,
+          bodyXray: state.bodyXray < 0.75 ? 0.85 : state.bodyXray,
+        });
         onSelectCamera('engine-bay');
       } else if (tabId === 'cabin') {
-        onUpdateState({ doorsOpen: true });
+        onUpdateState({
+          doorsOpen: true,
+          bodyXray: state.bodyXray < 0.65 ? 0.72 : state.bodyXray,
+        });
         onSelectCamera('cabin-interior');
       }
     }
   };
 
-  const isCarExploded = state.starkExplode > 0.5;
-  const isEngineExploded = state.engineExplode > 0.5;
-
-  const handleToggleFullCarExplode = () => {
-    if (isCarExploded) {
-      onUpdateState({
-        starkExplode: 0,
-        engineExplode: 0,
-        frontBumperOpen: false,
-        rearBumperOpen: false,
-        hoodOpen: false,
-        doorsOpen: false,
-        trunkOpen: false,
-      });
-      onSelectCamera('hero-front');
+  const handleToggleQuickXray = () => {
+    if (isXrayActive) {
+      onUpdateState({ bodyXray: 0 });
     } else {
-      const autoLiveMotion = resolvedQuality !== 'fast';
-      onUpdateState({
-        starkExplode: 1,
-        engineExplode: customSummary ? 0 : 0.85,
-        hoodOpen: true,
-        engineCoverRemoved: true,
-        frontBumperOpen: true,
-        rearBumperOpen: true,
-        engineRunning: customSummary ? false : autoLiveMotion,
-        engineRpmTarget: !customSummary && autoLiveMotion ? 1400 : 0,
-      });
-      if (!customSummary) onSelectCamera('stark-overview');
+      onUpdateState({ bodyXray: 0.88, hoodOpen: true });
     }
   };
 
@@ -146,6 +116,7 @@ export function ControlDock({
       onUpdateState({
         hoodOpen: true,
         engineCoverRemoved: true,
+        bodyXray: Math.max(state.bodyXray, 0.88),
         engineExplode: 1,
         engineRunning: autoLiveMotion,
         engineRpmTarget: autoLiveMotion ? 1400 : 0,
@@ -154,67 +125,176 @@ export function ControlDock({
     }
   };
 
+  // Real pointer drag gesture for mobile swipe-to-expand / swipe-to-collapse bottom sheet
+  const handleHandlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStartYRef.current = e.clientY;
+    dragMovedRef.current = false;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleHandlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    const dy = e.clientY - dragStartYRef.current;
+    if (Math.abs(dy) > 6) dragMovedRef.current = true;
+    if (collapsed) {
+      // Allow upward drag preview
+      setDragOffsetY(Math.max(-56, Math.min(0, dy)));
+    } else {
+      // Allow downward drag preview
+      setDragOffsetY(Math.max(0, Math.min(140, dy)));
+    }
+  };
+
+  const handleHandlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    const dy = e.clientY - dragStartYRef.current;
+    dragStartYRef.current = null;
+    setDragOffsetY(0);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (collapsed && dy < -28) {
+      onSetCollapsed(false);
+    } else if (!collapsed && dy > 42) {
+      onSetCollapsed(true);
+    }
+  };
+
+  // Collapsed Minimal Bottom Bar (~48px height, keeps >= 88% of mobile screen pure car)
+  if (collapsed) {
+    return (
+      <div
+        className={`pb-safe pointer-events-none fixed inset-x-0 bottom-2 z-20 flex justify-center px-3 transition-[padding] duration-200 sm:bottom-4 ${
+          rightDrawerOpen ? 'lg:pr-[416px]' : ''
+        }`}
+        data-testid="studio-bottom-dock"
+        data-collapsed="true"
+      >
+        <div
+          onPointerDown={handleHandlePointerDown}
+          onPointerMove={handleHandlePointerMove}
+          onPointerUp={handleHandlePointerEnd}
+          onPointerCancel={handleHandlePointerEnd}
+          style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
+          className="pointer-events-auto flex touch-none items-center gap-1 rounded-2xl border border-white/12 bg-[#0b0d11]/95 p-1 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
+        >
+          <button
+            type="button"
+            data-testid="toggle-dock-btn"
+            onClick={() => {
+              if (!dragMovedRef.current) onSetCollapsed(false);
+            }}
+            aria-expanded="false"
+            aria-label="Open studio controls"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-white/70"
+          >
+            <ChevronUp className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
+            <span className="whitespace-nowrap">Controls</span>
+          </button>
+
+          {!customSummary && (
+            <>
+              <span className="h-4 w-px bg-white/10" aria-hidden="true" />
+              <button
+                type="button"
+                data-testid="quick-xray-btn"
+                onClick={handleToggleQuickXray}
+                aria-pressed={isXrayActive}
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
+                  isXrayActive
+                    ? 'bg-[#002C5F] text-white'
+                    : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                <ScanEye className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="whitespace-nowrap">X-Ray</span>
+              </button>
+            </>
+          )}
+
+          <span className="h-4 w-px bg-white/10" aria-hidden="true" />
+          <button
+            type="button"
+            data-testid="open-settings-btn"
+            onClick={onOpenSettings}
+            aria-label="Open studio settings"
+            className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
+              hasAppUpdateReady
+                ? 'bg-white/12 text-white'
+                : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white'
+            }`}
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            {hasAppUpdateReady && <span className="whitespace-nowrap text-[11px]">Update</span>}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Expanded Sleek OEM Bottom Sheet (Flush rounded-t-3xl on mobile, floating obsidian dock on desktop)
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-2 z-20 flex flex-col items-center px-2 transition-[padding] duration-200 sm:bottom-4 sm:px-4 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center sm:bottom-4 sm:px-4 ${
         rightDrawerOpen ? 'lg:pr-[416px]' : ''
       }`}
       data-testid="studio-bottom-dock"
-      data-collapsed={collapsed ? 'true' : 'false'}
+      data-collapsed="false"
     >
-      {/* Minimal Collapse / Expand Tab */}
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? 'Show studio controls' : 'Hide studio controls'}
-        className="pointer-events-auto mb-1 inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[#0a0d13]/94 px-3 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
-      >
-        {collapsed ? (
-          <>
-            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="whitespace-nowrap">Show Controls</span>
-          </>
-        ) : (
-          <>
-            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="whitespace-nowrap">Hide Controls</span>
-          </>
-        )}
-      </button>
-
-      {/* Sleek Obsidian Architectural Floating HUD */}
       <section
         aria-label="Vehicle 3D Studio Controls"
-        className={`pointer-events-auto w-full max-w-[960px] overflow-hidden rounded-xl border border-white/12 bg-[#0a0d13]/95 shadow-2xl transition-all duration-200 ease-out ${
-          collapsed
-            ? 'pointer-events-none max-h-0 translate-y-4 border-transparent opacity-0'
-            : 'max-h-[320px] translate-y-0 opacity-100'
-        }`}
+        style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
+        className="pb-safe pointer-events-auto flex max-h-[52vh] w-full max-w-[980px] flex-col overflow-hidden rounded-t-3xl border-t border-white/12 bg-[#0b0d11]/95 shadow-[0_-12px_40px_rgba(0,0,0,0.72)] transition-transform duration-150 sm:max-h-[340px] sm:rounded-2xl sm:border sm:shadow-[0_20px_56px_rgba(0,0,0,0.72)]"
       >
-        {/* Dock Header Bar: Clean Underlined Tabs + Fast 3D + Reset */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-2.5 py-1.5 sm:px-4">
+        {/* Mobile Swipe Drag Handle Zone */}
+        <div
+          onPointerDown={handleHandlePointerDown}
+          onPointerMove={handleHandlePointerMove}
+          onPointerUp={handleHandlePointerEnd}
+          onPointerCancel={handleHandlePointerEnd}
+          onClick={() => {
+            if (!dragMovedRef.current) onSetCollapsed(true);
+          }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSetCollapsed(true);
+            }
+          }}
+          aria-label="Swipe down or tap to hide studio controls"
+          className="flex h-7 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing sm:hidden"
+        >
+          <span className="h-1 w-10 rounded-full bg-white/22" aria-hidden="true" />
+        </div>
+
+        {/* Sheet Header: 4 Focused Tabs + Settings + Collapse */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-1.5 sm:px-4 sm:py-1.5">
           <div
-            className="flex min-w-0 items-center gap-1 overflow-x-auto sm:shrink-0"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto sm:gap-2"
             role="tablist"
+            aria-label="Studio Control Categories"
           >
-            {tabs.map((tab) => {
+            {TABS.map((tab) => {
               const selected = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
+                  data-testid={`dock-tab-${tab.id}`}
                   aria-selected={selected}
                   onClick={() => handleTabSelect(tab.id)}
-                  className={`relative shrink-0 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
-                    selected ? 'text-white' : 'text-slate-400 hover:text-slate-100'
+                  className={`relative min-h-[38px] shrink-0 whitespace-nowrap px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 sm:px-3 ${
+                    selected ? 'text-white' : 'text-neutral-400 hover:text-neutral-100'
                   }`}
                 >
                   {tab.label}
                   {selected && (
                     <span
-                      className="absolute inset-x-1.5 -bottom-[6px] h-[2px] bg-sky-400"
+                      className="absolute inset-x-2 -bottom-[6px] h-[2px] bg-white"
                       aria-hidden="true"
                     />
                   )}
@@ -223,219 +303,91 @@ export function ControlDock({
             })}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              data-testid="open-android-app-btn"
-              onClick={onOpenAndroidApp}
-              aria-label="Install Android App or APK"
-              title="Install offline Android App or Auto-Updating APK"
-              className="relative inline-flex shrink-0 items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 transition-colors hover:border-sky-400/60 hover:bg-sky-500/20 hover:text-white"
-            >
-              <Smartphone className="h-3 w-3" aria-hidden="true" />
-              <span className="whitespace-nowrap">APK</span>
-              {hasAppUpdateReady && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-emerald-400"
-                  aria-label="Update ready"
-                />
-              )}
-            </button>
-
-            <button
-              type="button"
-              data-testid="quality-mode-btn"
-              onClick={onCycleQuality}
-              title="Cycle 3D performance tier (Fast / Balanced / Ultra)"
-              className={`rounded-md border px-2 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                resolvedQuality === 'fast'
-                  ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20'
-                  : 'border-white/12 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+              data-testid="open-settings-btn"
+              onClick={onOpenSettings}
+              aria-label="Open studio settings"
+              className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
+                hasAppUpdateReady
+                  ? 'border border-white/25 bg-white/10 text-white'
+                  : 'text-neutral-400 hover:bg-white/[0.06] hover:text-white'
               }`}
             >
-              {resolvedQuality === 'fast'
-                ? 'Fast 3D'
-                : resolvedQuality === 'balanced'
-                  ? 'Balanced'
-                  : 'Ultra 3D'}
+              <Settings className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden whitespace-nowrap sm:inline">
+                {hasAppUpdateReady ? 'Update Ready' : 'Settings'}
+              </span>
             </button>
 
             <button
               type="button"
-              onClick={onResetAll}
-              aria-label="Reset vehicle and camera to defaults"
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-white/25 hover:text-white"
+              data-testid="toggle-dock-btn"
+              onClick={() => onSetCollapsed(true)}
+              aria-expanded="true"
+              aria-label="Hide studio controls"
+              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-2 focus-visible:outline-white/70"
             >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              <span className="whitespace-nowrap">Reset</span>
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Dock Content Body */}
-        <div className="px-2.5 py-2 sm:px-4 sm:py-2.5">
-          {activeTab === 'disassemble' && (
-            <div className="flex flex-col gap-2">
-              {/* Row 1: Primary Stark Controls (single-row scroll on mobile, clean wrap on sm+) */}
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-                <button
-                  type="button"
-                  data-testid="explode-car-btn"
-                  onClick={handleToggleFullCarExplode}
-                  aria-pressed={isCarExploded}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    isCarExploded
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                      : 'border-sky-400/45 bg-[#002C5F] text-white hover:bg-[#003b7e]'
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {isCarExploded
-                      ? 'Reassemble'
-                      : customSummary
-                        ? 'Explode Model'
-                        : 'Explode Car'}
-                  </span>
-                </button>
-
-                {!customSummary && (
-                  <button
-                    type="button"
-                    data-testid="explode-engine-btn"
-                    onClick={handleToggleEngineTeardown}
-                    aria-pressed={isEngineExploded}
-                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                      isEngineExploded
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                        : 'border-white/12 bg-white/[0.04] text-slate-100 hover:border-sky-400/50 hover:text-white'
-                    }`}
-                  >
-                    <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isEngineExploded ? 'Assemble 1.6L' : 'Explode 1.6L Engine'}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  data-testid="hologram-toggle-btn"
-                  onClick={() => onUpdateState({ hologramMode: !state.hologramMode })}
-                  aria-pressed={state.hologramMode}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.hologramMode
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Hologram</span>
-                </button>
-
-                {!customSummary && (
-                  <button
-                    type="button"
-                    data-testid="callout-pins-toggle-btn"
-                    onClick={() => onUpdateState({ showCalloutPins: !state.showCalloutPins })}
-                    aria-pressed={state.showCalloutPins}
-                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                      state.showCalloutPins
-                        ? 'border-sky-400/60 bg-sky-500/12 text-sky-100'
-                        : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                    }`}
-                  >
-                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>3D Pins</span>
-                  </button>
-                )}
-
-                {!customSummary && (
-                  <>
-                    <button
-                      type="button"
-                      data-testid="front-bumper-toggle-btn"
-                      onClick={() => {
-                        const next = !state.frontBumperOpen;
-                        onUpdateState({ frontBumperOpen: next });
-                        onInspectPart(next ? 'front-crash-bar' : 'front-bumper', false);
-                        onSelectCamera('front-grille');
-                      }}
-                      aria-pressed={state.frontBumperOpen}
-                      className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
-                        state.frontBumperOpen
-                          ? 'border-sky-400 bg-[#002C5F] text-white'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      Front Bumper
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="rear-bumper-toggle-btn"
-                      onClick={() => {
-                        const next = !state.rearBumperOpen;
-                        onUpdateState({ rearBumperOpen: next });
-                        onInspectPart('rear-bumper', false);
-                        onSelectCamera('rear-three-quarter');
-                      }}
-                      aria-pressed={state.rearBumperOpen}
-                      className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
-                        state.rearBumperOpen
-                          ? 'border-sky-400 bg-[#002C5F] text-white'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      Rear Bumper
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateState({
-                          engineRunning: !state.engineRunning,
-                          engineRpmTarget: !state.engineRunning ? 1400 : 0,
-                        })
-                      }
-                      aria-pressed={state.engineRunning}
-                      className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
-                        state.engineRunning
-                          ? 'border-emerald-400/60 bg-emerald-500/18 text-emerald-100'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      Motion: {state.engineRunning ? 'Live' : 'Off'}
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  data-testid="dock-import-glb-btn"
-                  onClick={onOpenImportDrawer}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-sky-200 transition-colors hover:border-sky-400/60 hover:text-white"
-                >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{customSummary ? 'Change .GLB' : 'Import .GLB'}</span>
-                </button>
-              </div>
-
-              {/* Row 2: Precision Explode Sliders (2-col on mobile, inline on desktop) */}
+        {/* Scrollable Sheet Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4 sm:py-3">
+          {/* TAB 1: EXPLORE (Body X-Ray, Explode, Cutaway & Panels) */}
+          {activeTab === 'explore' && (
+            <div className="flex flex-col gap-3">
+              {/* Precision Sliders Row: Body X-Ray + Car Explode */}
               <div
                 className={
                   customSummary
-                    ? 'flex items-center gap-2'
-                    : 'grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-4'
+                    ? 'flex items-center gap-3'
+                    : 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5'
                 }
               >
-                <div className="flex flex-1 items-center gap-2 sm:flex-initial">
+                {!customSummary && (
+                  <div className="flex items-center gap-3">
+                    <label
+                      htmlFor="body-xray-slider"
+                      className="w-20 shrink-0 text-xs font-medium text-neutral-300"
+                    >
+                      Body X-Ray
+                    </label>
+                    <input
+                      id="body-xray-slider"
+                      data-testid="body-xray-slider"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(state.bodyXray * 100)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value) / 100;
+                        onUpdateState({
+                          bodyXray: v,
+                          ...(v > 0.35 ? { hoodOpen: true } : {}),
+                        });
+                      }}
+                      className="studio-slider min-w-0 flex-1"
+                    />
+                    <span className="w-9 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                      {Math.round(state.bodyXray * 100)}%
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-3">
                   <label
                     htmlFor="car-explode-slider"
-                    className="whitespace-nowrap text-[11px] font-medium text-slate-400"
+                    className="w-20 shrink-0 text-xs font-medium text-neutral-300"
                   >
-                    {customSummary ? 'Explode Model' : 'Car Explode'}
+                    {customSummary ? 'Explode' : 'Explode View'}
                   </label>
                   <input
                     id="car-explode-slider"
+                    data-testid="car-explode-slider"
                     type="range"
                     min={0}
                     max={100}
@@ -448,49 +400,206 @@ export function ControlDock({
                         ...(v > 0.1 && !customSummary ? { hoodOpen: true } : {}),
                       });
                     }}
-                    className="studio-slider min-w-0 flex-1 sm:w-32"
+                    className="studio-slider min-w-0 flex-1"
                   />
-                  <span className="w-8 text-right font-[family-name:var(--font-mono)] text-[11px] text-slate-200 tabular-nums">
+                  <span className="w-9 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
                     {Math.round(state.starkExplode * 100)}%
                   </span>
                 </div>
+              </div>
+
+              {/* Action Switches Row */}
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {!customSummary && (
+                  <button
+                    type="button"
+                    data-testid="explode-engine-btn"
+                    onClick={handleToggleEngineTeardown}
+                    aria-pressed={isEngineExploded}
+                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      isEngineExploded
+                        ? 'border-white/30 bg-[#002C5F] text-white'
+                        : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isEngineExploded ? 'Assemble 1.6L' : '1.6L Teardown'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="hologram-toggle-btn"
+                  onClick={() => onUpdateState({ hologramMode: !state.hologramMode })}
+                  aria-pressed={state.hologramMode}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    state.hologramMode
+                      ? 'border-white/30 bg-white/12 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Wireframe</span>
+                </button>
 
                 {!customSummary && (
-                  <div className="flex flex-1 items-center gap-2 sm:flex-initial">
-                    <label
-                      htmlFor="engine-explode-slider"
-                      className="whitespace-nowrap text-[11px] font-medium text-slate-400"
+                  <>
+                    <button
+                      type="button"
+                      data-testid="callout-pins-toggle-btn"
+                      onClick={() => onUpdateState({ showCalloutPins: !state.showCalloutPins })}
+                      aria-pressed={state.showCalloutPins}
+                      className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        state.showCalloutPins
+                          ? 'border-white/30 bg-white/12 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
                     >
-                      1.6L Engine
-                    </label>
-                    <input
-                      id="engine-explode-slider"
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={Math.round(state.engineExplode * 100)}
-                      onChange={(e) => {
-                        const v = Number(e.target.value) / 100;
-                        onUpdateState({
-                          engineExplode: v,
-                          ...(v > 0.05 ? { hoodOpen: true, engineCoverRemoved: true } : {}),
-                        });
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Part Pins</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !state.hoodOpen;
+                        onUpdateState({ hoodOpen: next });
+                        if (next) onSelectCamera('engine-bay');
                       }}
-                      className="studio-slider min-w-0 flex-1 sm:w-32"
-                    />
-                    <span className="w-8 text-right font-[family-name:var(--font-mono)] text-[11px] text-slate-200 tabular-nums">
-                      {Math.round(state.engineExplode * 100)}%
-                    </span>
-                  </div>
+                      aria-pressed={state.hoodOpen}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        state.hoodOpen
+                          ? 'border-white/30 bg-[#002C5F] text-white'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      Hood
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ doorsOpen: !state.doorsOpen })}
+                      aria-pressed={state.doorsOpen}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        state.doorsOpen
+                          ? 'border-white/30 bg-[#002C5F] text-white'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      Doors
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !state.trunkOpen;
+                        onUpdateState({ trunkOpen: next });
+                        if (next) onSelectCamera('rear-three-quarter');
+                      }}
+                      aria-pressed={state.trunkOpen}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        state.trunkOpen
+                          ? 'border-white/30 bg-[#002C5F] text-white'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      Trunk
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ headlightsOn: !state.headlightsOn })}
+                      aria-pressed={state.headlightsOn}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        state.headlightsOn
+                          ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      Lights
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ hazardsOn: !state.hazardsOn })}
+                      aria-pressed={state.hazardsOn}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        state.hazardsOn
+                          ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      Hazards
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="front-bumper-toggle-btn"
+                      onClick={() => {
+                        const next = !state.frontBumperOpen;
+                        onUpdateState({ frontBumperOpen: next });
+                        onInspectPart(next ? 'front-crash-bar' : 'front-bumper', false);
+                        onSelectCamera('front-grille');
+                      }}
+                      aria-pressed={state.frontBumperOpen}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                        state.frontBumperOpen
+                          ? 'border-white/30 bg-[#002C5F] text-white'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      F. Bumper
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="rear-bumper-toggle-btn"
+                      onClick={() => {
+                        const next = !state.rearBumperOpen;
+                        onUpdateState({ rearBumperOpen: next });
+                        onInspectPart('rear-bumper', false);
+                        onSelectCamera('rear-three-quarter');
+                      }}
+                      aria-pressed={state.rearBumperOpen}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                        state.rearBumperOpen
+                          ? 'border-white/30 bg-[#002C5F] text-white'
+                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      R. Bumper
+                    </button>
+                  </>
+                )}
+
+                {isCarExploded && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateState({
+                        starkExplode: 0,
+                        engineExplode: 0,
+                        bodyXray: 0,
+                        frontBumperOpen: false,
+                        rearBumperOpen: false,
+                        hoodOpen: false,
+                        doorsOpen: false,
+                        trunkOpen: false,
+                      })
+                    }
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-medium text-white transition-colors hover:bg-white/15"
+                  >
+                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reassemble</span>
+                  </button>
                 )}
               </div>
 
-              {/* Row 3: Clean Direct Jump Strip for OEM Part Costs */}
+              {/* OEM Part Cost Direct Inspect Strip */}
               {!customSummary && (
-                <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-1.5">
-                  <span className="shrink-0 text-[11px] font-medium text-slate-500">
-                    OEM Cost:
+                <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-2">
+                  <span className="shrink-0 text-[11px] font-medium text-neutral-500">
+                    OEM Parts:
                   </span>
                   {[...EXTERIOR_PARTS, ...ENGINE_INTERNAL_PARTS].map((part) => {
                     const active = selectedPartId === part.id;
@@ -513,10 +622,10 @@ export function ControlDock({
                         type="button"
                         data-testid={`part-chip-${part.id}`}
                         onClick={() => onInspectPart(part.id, false)}
-                        className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[11px] transition-colors ${
+                        className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
                           active
-                            ? 'bg-sky-500/20 font-medium text-sky-100'
-                            : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
+                            ? 'bg-white/14 font-medium text-white'
+                            : 'text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-100'
                         }`}
                       >
                         {shortLabels[part.id] ?? part.name}
@@ -528,332 +637,114 @@ export function ControlDock({
             </div>
           )}
 
-          {activeTab === 'finish' && (
-            <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
-                {EXTERIOR_FINISHES.map((paint) => {
-                  const selected = paint.id === state.paintId;
-                  return (
-                    <button
-                      key={paint.id}
-                      type="button"
-                      onClick={() => onUpdateState({ paintId: paint.id })}
-                      aria-label={`Select exterior paint ${paint.name}`}
-                      aria-pressed={selected}
-                      className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        selected
-                          ? 'border-sky-400 bg-white/10 text-white'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      <span
-                        className="h-3 w-3 rounded-full border border-white/30"
-                        style={{ backgroundColor: paint.hex }}
-                        aria-hidden="true"
-                      />
-                      <span>{paint.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-1.5 border-t border-white/10 pt-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-                <span className="mr-1 text-[11px] text-slate-400 whitespace-nowrap">Cloth:</span>
-                {INTERIOR_FINISHES.map((interior) => {
-                  const selected = interior.id === state.interiorId;
-                  return (
-                    <button
-                      key={interior.id}
-                      type="button"
-                      onClick={() => onUpdateState({ interiorId: interior.id })}
-                      aria-pressed={selected}
-                      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        selected
-                          ? 'border-sky-400 bg-white/10 text-white'
-                          : 'border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full border border-white/25"
-                        style={{ backgroundColor: interior.seatHex }}
-                        aria-hidden="true"
-                      />
-                      <span>{interior.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'camera' && (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
-                {CAMERA_PRESETS.map((preset) => {
-                  const selected = preset.id === activeCamera;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => onSelectCamera(preset.id)}
-                      aria-pressed={selected}
-                      className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        selected
-                          ? 'border-sky-400 bg-[#002C5F] text-white'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
-                <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-                  <span className="mr-0.5 whitespace-nowrap text-[11px] text-slate-400">
-                    Lighting:
-                  </span>
-                  {STUDIO_ENVIRONMENTS.map((env) => {
-                    const selected = env.id === state.environmentId;
-                    return (
-                      <button
-                        key={env.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateState({ environmentId: env.id as StudioEnvironmentId })
-                        }
-                        aria-pressed={selected}
-                        className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors ${
-                          selected
-                            ? 'border-sky-400 bg-white/12 text-white'
-                            : 'border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
-                        }`}
-                      >
-                        {env.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-                  <span className="mr-0.5 whitespace-nowrap text-[11px] text-slate-400">
-                    Graphics:
-                  </span>
-                  {QUALITY_MODES.map((mode) => {
-                    const selected = state.qualityMode === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        data-testid={`quality-option-${mode.id}`}
-                        onClick={() => onUpdateState({ qualityMode: mode.id })}
-                        aria-pressed={selected}
-                        className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors ${
-                          selected
-                            ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'
-                            : 'border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'interact' && (
-            <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ doorsOpen: !state.doorsOpen })}
-                  aria-pressed={state.doorsOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.doorsOpen
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  {state.doorsOpen ? 'Close Doors' : 'Open Doors'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !state.hoodOpen;
-                    onUpdateState({ hoodOpen: next });
-                    if (next) onSelectCamera('engine-bay');
-                  }}
-                  aria-pressed={state.hoodOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.hoodOpen
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  {state.hoodOpen ? 'Close Hood' : 'Open Hood'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !state.trunkOpen;
-                    onUpdateState({ trunkOpen: next });
-                    if (next) onSelectCamera('rear-three-quarter');
-                  }}
-                  aria-pressed={state.trunkOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.trunkOpen
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  {state.trunkOpen ? 'Close Trunk' : 'Open Trunk'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ headlightsOn: !state.headlightsOn })}
-                  aria-pressed={state.headlightsOn}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.headlightsOn
-                      ? 'border-amber-400/70 bg-amber-500/15 text-amber-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Lights: {state.headlightsOn ? 'On' : 'Off'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ hazardsOn: !state.hazardsOn })}
-                  aria-pressed={state.hazardsOn}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.hazardsOn
-                      ? 'border-amber-400/70 bg-amber-500/15 text-amber-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Hazards
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ wiperActive: !state.wiperActive })}
-                  aria-pressed={state.wiperActive}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.wiperActive
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Wipers
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ wheelSpin: !state.wheelSpin })}
-                  aria-pressed={state.wheelSpin}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.wheelSpin
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Wheels: {state.wheelSpin ? 'Rolling' : 'Static'}
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2 border-t border-white/10 pt-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-                <label
-                  htmlFor="front-steer-slider"
-                  className="whitespace-nowrap text-xs font-medium text-slate-400"
-                >
-                  Steer
-                </label>
-                <input
-                  id="front-steer-slider"
-                  type="range"
-                  min={-28}
-                  max={28}
-                  step={1}
-                  value={state.steerAngleDeg}
-                  onChange={(e) => onUpdateState({ steerAngleDeg: Number(e.target.value) })}
-                  className="studio-slider w-24"
-                />
-                <span className="w-9 text-right font-[family-name:var(--font-mono)] text-xs text-slate-200 tabular-nums">
-                  {state.steerAngleDeg > 0 ? `+${state.steerAngleDeg}°` : `${state.steerAngleDeg}°`}
-                </span>
-              </div>
-            </div>
-          )}
-
+          {/* TAB 2: ENGINE (1.6L Smartstream Live RPM, Teardown & Service Points) */}
           {activeTab === 'engine' && (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleToggleEngineTeardown}
-                  aria-pressed={isEngineExploded}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    isEngineExploded
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                      : 'border-sky-400/50 bg-[#002C5F] text-white hover:bg-[#003b7e]'
-                  }`}
-                >
-                  {isEngineExploded ? 'Assemble Engine' : 'Explode Internals'}
-                </button>
+            <div className="flex flex-col gap-3">
+              {/* Primary Controls + Sliders */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="engine-start-btn"
+                    onClick={() => onInspectPart('serpentine-belt', true)}
+                    aria-pressed={state.engineRunning}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+                      state.engineRunning
+                        ? 'border-white/30 bg-white/14 text-white'
+                        : 'border-transparent bg-[#002C5F] text-white hover:bg-[#003b7e]'
+                    }`}
+                  >
+                    {state.engineRunning ? 'Stop Engine' : 'Start 1.6L'}
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('serpentine-belt', true)}
-                  aria-pressed={state.engineRunning}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.engineRunning
-                      ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  {state.engineRunning ? 'Stop Engine' : 'Start Engine'}
-                </button>
+                  <label
+                    htmlFor="engine-rpm-slider"
+                    className="sr-only"
+                  >
+                    Engine RPM
+                  </label>
+                  <input
+                    id="engine-rpm-slider"
+                    type="range"
+                    min={780}
+                    max={6300}
+                    step={100}
+                    value={state.engineRunning ? Math.max(780, state.engineRpmTarget || 780) : 780}
+                    onChange={(e) => {
+                      const rpm = Number(e.target.value);
+                      onUpdateState({
+                        engineRunning: true,
+                        engineRpmTarget: rpm,
+                        hoodOpen: true,
+                      });
+                    }}
+                    className="studio-slider min-w-0 flex-1"
+                  />
+                  <span className="w-16 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                    {state.engineRunning
+                      ? `${Math.max(780, state.engineRpmTarget || 780).toLocaleString()} rpm`
+                      : 'OFF'}
+                  </span>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('fuel-rail', true)}
-                  aria-pressed={state.engineRunning && state.engineRpmTarget > 2000}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.engineRunning && state.engineRpmTarget > 2000
-                      ? 'border-amber-400/70 bg-amber-500/20 text-amber-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  {state.engineRunning && state.engineRpmTarget > 2000 ? 'Idle (780)' : 'Rev 5,200'}
-                </button>
+                <div className="flex items-center gap-3">
+                  <label
+                    htmlFor="engine-explode-slider"
+                    className="w-24 shrink-0 text-xs font-medium text-neutral-300"
+                  >
+                    Engine Explode
+                  </label>
+                  <input
+                    id="engine-explode-slider"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(state.engineExplode * 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      onUpdateState({
+                        engineExplode: v,
+                        ...(v > 0.05
+                          ? {
+                              hoodOpen: true,
+                              engineCoverRemoved: true,
+                              bodyXray: Math.max(state.bodyXray, 0.85),
+                            }
+                          : {}),
+                      });
+                    }}
+                    className="studio-slider min-w-0 flex-1"
+                  />
+                  <span className="w-9 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                    {Math.round(state.engineExplode * 100)}%
+                  </span>
+                </div>
+              </div>
 
+              {/* Service Switches */}
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
                 <button
                   type="button"
                   onClick={() => onInspectPart('engine-cover', true)}
                   aria-pressed={state.engineCoverRemoved}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.engineCoverRemoved
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
-                  {state.engineCoverRemoved ? 'Cover: Off' : 'Remove Cover'}
+                  {state.engineCoverRemoved ? 'Cover Removed' : 'Valve Cover'}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onInspectPart('oil-dipstick', true)}
                   aria-pressed={state.oilDipstickPulled}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.oilDipstickPulled
-                      ? 'border-amber-400/70 bg-amber-500/15 text-amber-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   Dipstick
@@ -861,25 +752,12 @@ export function ControlDock({
 
                 <button
                   type="button"
-                  onClick={() => onInspectPart('fuse-relay-box', true)}
-                  aria-pressed={state.fuseBoxOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.fuseBoxOpen
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Fuse Box
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => onInspectPart('air-filter-box', true)}
                   aria-pressed={state.airboxOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.airboxOpen
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   Airbox
@@ -889,18 +767,45 @@ export function ControlDock({
                   type="button"
                   onClick={() => onInspectPart('battery-12v', true)}
                   aria-pressed={state.batteryCoverOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.batteryCoverOpen
-                      ? 'border-red-400/70 bg-red-500/15 text-red-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-red-400/50 bg-red-500/15 text-red-100'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   12V Battery
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => onInspectPart('fuse-relay-box', true)}
+                  aria-pressed={state.fuseBoxOpen}
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    state.fuseBoxOpen
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  Fuse Box
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onInspectPart('coolant-reservoir', true)}
+                  aria-pressed={state.coolantCapOpen}
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    state.coolantCapOpen
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  Coolant Cap
+                </button>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-1.5">
-                <span className="shrink-0 text-[11px] font-medium text-slate-500">Inspect:</span>
+              {/* Under-Hood Inspect Strip */}
+              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-2">
+                <span className="shrink-0 text-[11px] font-medium text-neutral-500">Inspect:</span>
                 {ENGINE_PARTS.map((part) => {
                   const active = selectedPartId === part.id;
                   return (
@@ -908,10 +813,10 @@ export function ControlDock({
                       key={part.id}
                       type="button"
                       onClick={() => onInspectPart(part.id, false)}
-                      className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[11px] transition-colors ${
+                      className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
                         active
-                          ? 'bg-sky-500/20 font-medium text-sky-100'
-                          : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
+                          ? 'bg-white/14 font-medium text-white'
+                          : 'text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-100'
                       }`}
                     >
                       {part.name.replace('Smartstream ', '').replace('Engine Bay ', '')}
@@ -922,24 +827,154 @@ export function ControlDock({
             </div>
           )}
 
-          {activeTab === 'cabin' && (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('ignition-start', true)}
-                  aria-pressed={state.engineRunning}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    state.engineRunning
-                      ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Ignition: {state.engineRunning ? 'ON' : 'OFF'}
-                </button>
+          {/* TAB 3: FINISH (Factory Paint, Interior Cloth, Studio Lighting & Camera Presets) */}
+          {activeTab === 'finish' && (
+            <div className="flex flex-col gap-2.5">
+              {/* Row 1: All 6 Factory Paints + Interior Cloth on one clean horizontal line */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+                  {EXTERIOR_FINISHES.map((paint) => {
+                    const selected = paint.id === state.paintId;
+                    return (
+                      <button
+                        key={paint.id}
+                        type="button"
+                        onClick={() => onUpdateState({ paintId: paint.id })}
+                        aria-label={`Select exterior paint ${paint.name}`}
+                        aria-pressed={selected}
+                        className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-white/40 bg-white/12 text-white'
+                            : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        <span
+                          className="h-3 w-3 rounded-full border border-white/30"
+                          style={{ backgroundColor: paint.hex }}
+                          aria-hidden="true"
+                        />
+                        <span>{paint.name.replace(' Pearl', '')}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                <div className="inline-flex shrink-0 items-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
-                  <span className="px-1.5 text-[11px] text-slate-400">Gear</span>
+                <div className="hidden shrink-0 items-center gap-1.5 border-l border-white/8 pl-3 sm:flex">
+                  <span className="text-[11px] font-medium text-neutral-500">Cloth:</span>
+                  {INTERIOR_FINISHES.map((interior) => {
+                    const selected = interior.id === state.interiorId;
+                    return (
+                      <button
+                        key={interior.id}
+                        type="button"
+                        onClick={() => onUpdateState({ interiorId: interior.id })}
+                        aria-pressed={selected}
+                        className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-white/40 bg-white/12 text-white'
+                            : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-white/25"
+                          style={{ backgroundColor: interior.seatHex }}
+                          aria-hidden="true"
+                        />
+                        <span>{interior.name.replace(' Cloth', '')}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Row 2: Studio Lighting + Camera Angles (cleanly separated so nothing clips) */}
+              <div className="flex flex-col gap-2 border-t border-white/8 pt-2">
+                <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                  <span className="w-11 shrink-0 text-[11px] font-medium text-neutral-500">
+                    Studio
+                  </span>
+                  {STUDIO_ENVIRONMENTS.map((env) => {
+                    const selected = env.id === state.environmentId;
+                    return (
+                      <button
+                        key={env.id}
+                        type="button"
+                        data-testid={`studio-env-${env.id}`}
+                        onClick={() =>
+                          onUpdateState({ environmentId: env.id as StudioEnvironmentId })
+                        }
+                        aria-pressed={selected}
+                        className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-white/40 bg-white/14 text-white'
+                            : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        {env.label}
+                      </button>
+                    );
+                  })}
+                  <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 sm:hidden">
+                    {INTERIOR_FINISHES.map((interior) => {
+                      const selected = interior.id === state.interiorId;
+                      return (
+                        <button
+                          key={interior.id}
+                          type="button"
+                          onClick={() => onUpdateState({ interiorId: interior.id })}
+                          aria-pressed={selected}
+                          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
+                            selected
+                              ? 'border-white/40 bg-white/12 text-white'
+                              : 'border-white/10 bg-white/[0.03] text-neutral-300'
+                          }`}
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full border border-white/25"
+                            style={{ backgroundColor: interior.seatHex }}
+                            aria-hidden="true"
+                          />
+                          <span>{interior.name.replace(' Cloth', '')}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                  <span className="w-11 shrink-0 text-[11px] font-medium text-neutral-500">
+                    Angle
+                  </span>
+                  {CAMERA_PRESETS.map((preset) => {
+                    const selected = preset.id === activeCamera;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => onSelectCamera(preset.id)}
+                        aria-pressed={selected}
+                        className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-white/30 bg-[#002C5F] text-white'
+                            : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: CABIN & SPECS */}
+          {activeTab === 'cabin' && (
+            <div className="flex flex-col gap-3">
+              {/* Cockpit Controls */}
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                <div className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
+                  <span className="px-2 text-[11px] font-medium text-neutral-400">Gear</span>
                   {(['P', 'R', 'N', 'D'] as const).map((g) => (
                     <button
                       key={g}
@@ -952,10 +987,10 @@ export function ControlDock({
                         onInspectPart('gear-shifter', false);
                       }}
                       aria-pressed={state.gearPosition === g}
-                      className={`rounded px-2 py-1 font-[family-name:var(--font-mono)] text-xs font-semibold transition-colors ${
+                      className={`min-h-[32px] min-w-[28px] rounded-md font-[family-name:var(--font-mono)] text-xs font-semibold transition-colors ${
                         state.gearPosition === g
                           ? 'bg-[#002C5F] text-white'
-                          : 'text-slate-400 hover:text-white'
+                          : 'text-neutral-400 hover:text-white'
                       }`}
                     >
                       {g}
@@ -966,7 +1001,7 @@ export function ControlDock({
                 <button
                   type="button"
                   onClick={() => onInspectPart('infotainment-screen', true)}
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-white/25 hover:text-white"
+                  className="min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:text-white"
                 >
                   5&quot; Screen: {state.infotainmentMode.toUpperCase()}
                 </button>
@@ -975,10 +1010,10 @@ export function ControlDock({
                   type="button"
                   onClick={() => onInspectPart('glovebox', true)}
                   aria-pressed={state.gloveboxOpen}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.gloveboxOpen
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   Glovebox
@@ -988,10 +1023,10 @@ export function ControlDock({
                   type="button"
                   onClick={() => onInspectPart('sun-visors', true)}
                   aria-pressed={state.sunVisorsDown}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.sunVisorsDown
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   Visors
@@ -1001,10 +1036,10 @@ export function ControlDock({
                   type="button"
                   onClick={() => onInspectPart('dome-light', true)}
                   aria-pressed={state.domeLightOn}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.domeLightOn
-                      ? 'border-amber-400/70 bg-amber-500/15 text-amber-100'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   Dome Light
@@ -1014,18 +1049,67 @@ export function ControlDock({
                   type="button"
                   onClick={() => onInspectPart('handbrake-lever', true)}
                   aria-pressed={state.handbrakeUp}
-                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     state.handbrakeUp
-                      ? 'border-sky-400 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-white/30 bg-white/12 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                   }`}
                 >
                   Handbrake
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => onUpdateState({ wiperActive: !state.wiperActive })}
+                  aria-pressed={state.wiperActive}
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    state.wiperActive
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  Wipers
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onUpdateState({ wheelSpin: !state.wheelSpin })}
+                  aria-pressed={state.wheelSpin}
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    state.wheelSpin
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  Roll Wheels
+                </button>
+
+                <div className="flex shrink-0 items-center gap-2 pl-1">
+                  <label
+                    htmlFor="cabin-steer-slider"
+                    className="whitespace-nowrap text-xs font-medium text-neutral-400"
+                  >
+                    Steer
+                  </label>
+                  <input
+                    id="cabin-steer-slider"
+                    type="range"
+                    min={-28}
+                    max={28}
+                    step={1}
+                    value={state.steerAngleDeg}
+                    onChange={(e) => onUpdateState({ steerAngleDeg: Number(e.target.value) })}
+                    className="studio-slider w-20"
+                  />
+                  <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                    {state.steerAngleDeg > 0 ? `+${state.steerAngleDeg}°` : `${state.steerAngleDeg}°`}
+                  </span>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-1.5">
-                <span className="shrink-0 text-[11px] font-medium text-slate-500">Inspect:</span>
+              {/* Cabin Parts Strip */}
+              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-2">
+                <span className="shrink-0 text-[11px] font-medium text-neutral-500">Cabin:</span>
                 {CABIN_PARTS.map((part) => {
                   const active = selectedPartId === part.id;
                   return (
@@ -1033,10 +1117,10 @@ export function ControlDock({
                       key={part.id}
                       type="button"
                       onClick={() => onInspectPart(part.id, false)}
-                      className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[11px] transition-colors ${
+                      className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
                         active
-                          ? 'bg-sky-500/20 font-medium text-sky-100'
-                          : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'
+                          ? 'bg-white/14 font-medium text-white'
+                          : 'text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-100'
                       }`}
                     >
                       {part.name}
@@ -1044,34 +1128,20 @@ export function ControlDock({
                   );
                 })}
               </div>
-            </div>
-          )}
 
-          {activeTab === 'specs' && (
-            <div className="flex flex-col gap-2.5">
-              <div className="studio-scroll grid max-h-[132px] grid-cols-1 gap-x-6 gap-y-1 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+              {/* 2020 Hyundai Accent SE Clean Tabular Spec Grid */}
+              <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-white/8 pt-2 sm:grid-cols-2 lg:grid-cols-3">
                 {ACCENT_2020_SE_SPECS.map((spec) => (
                   <div
                     key={spec.label}
-                    className="flex items-baseline justify-between gap-3 border-b border-white/8 py-1 text-xs"
+                    className="flex items-baseline justify-between gap-2 py-0.5 text-[11px]"
                   >
-                    <span className="text-slate-400">{spec.label}</span>
-                    <span className="text-right font-[family-name:var(--font-mono)] text-slate-100 tabular-nums">
+                    <span className="shrink-0 text-neutral-500">{spec.label}</span>
+                    <span className="truncate text-right font-medium text-neutral-200 tabular-nums">
                       {spec.value}
                     </span>
                   </div>
                 ))}
-              </div>
-              <div className="flex items-center justify-between border-t border-white/10 pt-2 text-xs text-slate-400">
-                <span className="truncate">2020 Hyundai Accent SE · 5th-Gen HC Sedan</span>
-                <button
-                  type="button"
-                  onClick={onOpenAudioGuide}
-                  className="inline-flex shrink-0 items-center gap-1.5 font-medium text-sky-300 hover:text-sky-200"
-                >
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Audio Tour</span>
-                </button>
               </div>
             </div>
           )}

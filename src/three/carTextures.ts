@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { createInternalTextureSuite, InternalTextureSuite } from './internalTextures';
 
 export interface CarTextureBundle {
-  studioEnvMap: THREE.CanvasTexture;
+  studioEnvMap: THREE.DataTexture;
+  studioEnvMapDaylight: THREE.DataTexture;
   floorDiffuse: THREE.CanvasTexture;
   floorRoughness: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
@@ -23,7 +24,8 @@ export interface CarTextureBundle {
   rearBadgeSe: THREE.CanvasTexture;
   castAlumBump: THREE.CanvasTexture;
   brushedMetalBump: THREE.CanvasTexture;
-  internals: InternalTextureSuite;
+  readonly internals: InternalTextureSuite;
+  hasInternalsBaked: () => boolean;
   dispose: () => void;
 }
 
@@ -58,69 +60,146 @@ function finalizeTexture(
 }
 
 /**
- * Generates an automotive-studio equirectangular reflection map with high-contrast dark walls,
- * elongated bright overhead & side softbox light banks, and a soft studio horizon strip.
- * Produces liquid-smooth clearcoat paint and chrome highlights just like commercial car photography.
+ * Generates a true High-Dynamic-Range (HalfFloatType RGBA) equirectangular automotive
+ * light-studio environment map with real >1.0 HDR luminance (up to 14.0 on overhead
+ * softbox canopies and crisp studio light banks). WebGL2 supports HalfFloatType +
+ * LinearFilter natively on all mobile & desktop GPUs without extensions, giving clearcoat
+ * paint, glass, chrome, and machined aluminum authentic studio photography reflections.
  */
-function createAutomotiveStudioEnvCanvas(scale = 1): HTMLCanvasElement {
-  const w = Math.round(1024 * scale);
-  const h = Math.round(512 * scale);
-  const [canvas, ctx] = makeCanvas(w, h);
-  if (scale !== 1) ctx.scale(scale, scale);
+function createHdrStudioEnvTexture(
+  mode: 'dark' | 'daylight',
+  scale = 1,
+): THREE.DataTexture {
+  const w = scale < 1 ? 256 : 512;
+  const h = scale < 1 ? 128 : 256;
+  const data = new Uint16Array(w * h * 4);
+  const toHalf = THREE.DataUtils.toHalfFloat;
 
-  // Vertical studio cyclorama gradient (deep obsidian ceiling -> razor studio horizon -> dark floor)
-  const bg = ctx.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0.0, '#07090d');
-  bg.addColorStop(0.22, '#111722');
-  bg.addColorStop(0.43, '#263447');
-  bg.addColorStop(0.495, '#e2edf8'); // Razor-sharp automotive light-tunnel horizon highlight!
-  bg.addColorStop(0.515, '#5b728e');
-  bg.addColorStop(0.56, '#1a212d');
-  bg.addColorStop(0.76, '#0d1017');
-  bg.addColorStop(1.0, '#05070a');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 1024, 512);
+  const isDay = mode === 'daylight';
 
-  const drawSoftbox = (
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    innerColor: string,
-    glowColor: string,
-  ) => {
-    const cx = x + w / 2;
-    const cy = y + h / 2;
-    const rad = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.15, cx, cy, Math.max(w, h) * 0.72);
-    rad.addColorStop(0, glowColor);
-    rad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rad;
-    ctx.fillRect(x - w * 0.4, y - h * 0.4, w * 1.8, h * 1.8);
+  // Studio softboxes in normalized equirectangular UV coordinates (u: 0..1 azimuth, v: 0..1 top->bottom)
+  interface HdrLightBank {
+    u0: number;
+    u1: number;
+    v0: number;
+    v1: number;
+    softness: number;
+    r: number;
+    g: number;
+    b: number;
+  }
 
-    ctx.fillStyle = innerColor;
-    ctx.fillRect(x, y, w, h);
+  const banks: HdrLightBank[] = isDay
+    ? [
+        // Gallery White: soft architectural skylight canopy + clean side fill walls
+        { u0: 0.1, u1: 0.9, v0: 0.05, v1: 0.15, softness: 0.045, r: 4.2, g: 4.15, b: 4.1 },
+        { u0: 0.18, u1: 0.82, v0: 0.2, v1: 0.26, softness: 0.035, r: 2.9, g: 3.0, b: 3.2 },
+        { u0: 0.06, u1: 0.34, v0: 0.31, v1: 0.43, softness: 0.04, r: 2.7, g: 2.65, b: 2.55 },
+        { u0: 0.6, u1: 0.9, v0: 0.32, v1: 0.43, softness: 0.04, r: 2.3, g: 2.45, b: 2.7 },
+        { u0: 0.41, u1: 0.53, v0: 0.35, v1: 0.42, softness: 0.03, r: 2.1, g: 2.15, b: 2.25 },
+      ]
+    : [
+        // Obsidian Commercial Light-Tunnel: deep dark walls + crisp specular overhead strips
+        { u0: 0.14, u1: 0.86, v0: 0.07, v1: 0.125, softness: 0.025, r: 5.8, g: 5.7, b: 5.6 },
+        { u0: 0.2, u1: 0.8, v0: 0.175, v1: 0.21, softness: 0.02, r: 3.8, g: 4.0, b: 4.3 },
+        // Warm key flank softbox (sculpts right body crease)
+        { u0: 0.07, u1: 0.34, v0: 0.32, v1: 0.41, softness: 0.03, r: 3.9, g: 3.65, b: 3.3 },
+        // Cool architectural fill flank softbox (sculpts left body crease)
+        { u0: 0.62, u1: 0.9, v0: 0.32, v1: 0.41, softness: 0.03, r: 3.1, g: 3.5, b: 4.1 },
+        // Rear rim accent strip
+        { u0: 0.43, u1: 0.55, v0: 0.36, v1: 0.415, softness: 0.022, r: 3.0, g: 3.2, b: 3.5 },
+      ];
+
+  const smoothstep = (edge0: number, edge1: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
+    return t * t * (3 - 2 * t);
   };
 
-  // Automotive Light-Tunnel Overhead Canopy Strips (crisp double reflection lines across hood & roof)
-  drawSoftbox(110, 38, 804, 30, '#ffffff', 'rgba(255,252,248,0.75)');
-  drawSoftbox(190, 92, 644, 18, '#eaf3ff', 'rgba(205,230,255,0.52)');
-  drawSoftbox(290, 134, 444, 10, '#bae6fd', 'rgba(56,189,248,0.32)');
+  for (let y = 0; y < h; y++) {
+    // Three.js DataTexture row 0 is bottom by default unless flipY = true; keep flipY = false and map v=0 as zenith (top)
+    const v = 1 - (y + 0.5) / h;
 
-  // Warm key side softbox (right flank sculptural reflection)
-  drawSoftbox(65, 168, 315, 48, '#fffaf2', 'rgba(255,244,225,0.62)');
-  // Cool architectural fill side softbox (left flank crisp contrast)
-  drawSoftbox(605, 174, 325, 44, '#e0f2fe', 'rgba(125,211,252,0.52)');
-  // Rear rim kicker strip
-  drawSoftbox(420, 192, 145, 28, '#f8fbff', 'rgba(215,232,255,0.46)');
+    // Base studio cyclorama ambient luminance (true linear HDR)
+    let baseR: number;
+    let baseG: number;
+    let baseB: number;
 
-  // Subtle metallic floor bounce reflection under horizon
-  const bounce = ctx.createLinearGradient(0, 264, 0, 345);
-  bounce.addColorStop(0, 'rgba(165, 195, 226, 0.34)');
-  bounce.addColorStop(1, 'rgba(10, 14, 20, 0)');
-  ctx.fillStyle = bounce;
-  ctx.fillRect(0, 264, 1024, 81);
+    if (isDay) {
+      if (v < 0.48) {
+        const t = v / 0.48;
+        baseR = 0.52 + t * 0.38;
+        baseG = 0.54 + t * 0.38;
+        baseB = 0.58 + t * 0.36;
+      } else if (v < 0.53) {
+        // Subtle crisp white gallery horizon bounce
+        const peak = 1 - Math.abs(v - 0.5) / 0.03;
+        baseR = 0.88 + peak * 0.65;
+        baseG = 0.9 + peak * 0.65;
+        baseB = 0.94 + peak * 0.68;
+      } else {
+        const t = (v - 0.53) / 0.47;
+        baseR = 0.62 - t * 0.38;
+        baseG = 0.64 - t * 0.38;
+        baseB = 0.68 - t * 0.39;
+      }
+    } else {
+      if (v < 0.47) {
+        const t = v / 0.47;
+        baseR = 0.015 + t * 0.055;
+        baseG = 0.018 + t * 0.065;
+        baseB = 0.024 + t * 0.085;
+      } else if (v < 0.525) {
+        // Razor-sharp automotive horizon highlight line for sculptural body reflections
+        const peak = Math.exp(-Math.pow((v - 0.495) / 0.013, 2));
+        baseR = 0.08 + peak * 1.75;
+        baseG = 0.095 + peak * 1.9;
+        baseB = 0.12 + peak * 2.15;
+      } else {
+        const t = (v - 0.525) / 0.475;
+        const floorBounce = Math.exp(-t * 4.5) * 0.14;
+        baseR = 0.014 + floorBounce * 0.9;
+        baseG = 0.016 + floorBounce * 0.96;
+        baseB = 0.02 + floorBounce * 1.08;
+      }
+    }
 
-  return canvas;
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w;
+      let r = baseR;
+      let g = baseG;
+      let b = baseB;
+
+      for (let k = 0; k < banks.length; k++) {
+        const bank = banks[k];
+        const du = Math.max(0, Math.max(bank.u0 - u, u - bank.u1));
+        const dv = Math.max(0, Math.max(bank.v0 - v, v - bank.v1));
+        const dist = Math.hypot(du, dv);
+        if (dist < bank.softness * 2.5) {
+          const core = 1 - smoothstep(0, bank.softness, dist);
+          const halo = (1 - smoothstep(0, bank.softness * 2.4, dist)) * 0.22;
+          const weight = core + halo;
+          r += bank.r * weight;
+          g += bank.g * weight;
+          b += bank.b * weight;
+        }
+      }
+
+      const idx = (y * w + x) * 4;
+      data[idx] = toHalf(r);
+      data[idx + 1] = toHalf(g);
+      data[idx + 2] = toHalf(b);
+      data[idx + 3] = toHalf(1.0);
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.LinearSRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export function createCarTextureBundle(
@@ -129,49 +208,56 @@ export function createCarTextureBundle(
 ): CarTextureBundle {
   const scale = textureScale < 0.75 ? 0.5 : 1;
   const aniso = Math.min(8, Math.max(1, maxAnisotropy));
-  const textures: THREE.CanvasTexture[] = [];
+  const textures: THREE.Texture[] = [];
 
-  const register = (tex: THREE.CanvasTexture) => {
+  const register = <T extends THREE.Texture>(tex: T): T => {
     textures.push(tex);
     return tex;
   };
 
-  // 0. Automotive Studio Equirectangular Reflection Map
-  const envCanvas = createAutomotiveStudioEnvCanvas(scale);
-  const studioEnvMap = register(finalizeTexture(envCanvas, true, 1));
-  studioEnvMap.mapping = THREE.EquirectangularReflectionMapping;
+  // 0. True HDR HalfFloat Equirectangular Automotive Studio Light-Domes (Obsidian + Gallery White)
+  const studioEnvMap = register(createHdrStudioEnvTexture('dark', scale));
+  const studioEnvMapDaylight = register(createHdrStudioEnvTexture('daylight', scale));
 
-  // 1. Studio architectural resin/concrete floor (diffuse + roughness)
+  // 1. Seamless honed architectural micro-concrete floor (broad soft mineral variation, zero blocky repeating tile dots)
   const [floorCanvas, fCtx] = makeCanvas(Math.round(512 * scale), Math.round(512 * scale));
   if (scale !== 1) fCtx.scale(scale, scale);
-  fCtx.fillStyle = '#c4cbd4';
+  fCtx.fillStyle = '#c4c9d0';
   fCtx.fillRect(0, 0, 512, 512);
-  const floorDots = scale < 1 ? 1200 : 4200;
-  for (let i = 0; i < floorDots; i++) {
-    const x = (i * 73) % 512;
-    const y = (i * 197 + Math.floor(i / 7) * 31) % 512;
-    const v = 182 + ((i * 29) % 30);
-    fCtx.fillStyle = `rgba(${v}, ${v + 2}, ${v + 5}, 0.22)`;
-    fCtx.fillRect(x, y, 2, 2);
+  for (let i = 0; i < 32; i++) {
+    const cx = (i * 137 + 41) % 512;
+    const cy = (i * 211 + 83) % 512;
+    const rad = 64 + ((i * 29) % 96);
+    const shade = i % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(20,24,32,0.032)';
+    const g = fCtx.createRadialGradient(cx, cy, 8, cx, cy, rad);
+    g.addColorStop(0, shade);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    fCtx.fillStyle = g;
+    fCtx.beginPath();
+    fCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    fCtx.fill();
   }
-  fCtx.strokeStyle = 'rgba(85, 96, 112, 0.10)';
-  fCtx.lineWidth = 1.5;
-  fCtx.strokeRect(1, 1, 510, 510);
-  const floorDiffuse = register(finalizeTexture(floorCanvas, true, aniso, 16, 16));
+  const floorDiffuse = register(finalizeTexture(floorCanvas, true, aniso, 4, 4));
 
   const [floorRoughCanvas, frCtx] = makeCanvas(Math.round(256 * scale), Math.round(256 * scale));
   if (scale !== 1) frCtx.scale(scale, scale);
-  frCtx.fillStyle = '#5e5e5e';
+  // Satin-honed architectural basalt/concrete roughness (~0.66–0.74) with soft seamless mineral clouds
+  frCtx.fillStyle = '#adadad';
   frCtx.fillRect(0, 0, 256, 256);
-  const roughDots = scale < 1 ? 600 : 1800;
-  for (let i = 0; i < roughDots; i++) {
-    const x = (i * 53) % 256;
-    const y = (i * 131) % 256;
-    const g = 74 + ((i * 17) % 44);
-    frCtx.fillStyle = `rgb(${g},${g},${g})`;
-    frCtx.fillRect(x, y, 3, 3);
+  for (let i = 0; i < 20; i++) {
+    const cx = (i * 89 + 23) % 256;
+    const cy = (i * 149 + 37) % 256;
+    const rad = 36 + ((i * 19) % 44);
+    const shade = i % 2 === 0 ? 'rgba(210,210,210,0.08)' : 'rgba(130,130,130,0.08)';
+    const g = frCtx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    g.addColorStop(0, shade);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    frCtx.fillStyle = g;
+    frCtx.beginPath();
+    frCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    frCtx.fill();
   }
-  const floorRoughness = register(finalizeTexture(floorRoughCanvas, false, aniso, 16, 16));
+  const floorRoughness = register(finalizeTexture(floorRoughCanvas, false, aniso, 4, 4));
 
   // 2. High-precision multi-layer ambient occlusion contact shadow beneath chassis and 4 tires
   const [shadowCanvas, sCtx] = makeCanvas(Math.round(512 * scale), Math.round(1024 * scale));
@@ -181,39 +267,39 @@ export function createCarTextureBundle(
   // Soft wide ambient underbody occlusion
   sCtx.save();
   sCtx.translate(256, 512);
-  sCtx.scale(0.46, 0.94);
-  const outerGrad = sCtx.createRadialGradient(0, 0, 120, 0, 0, 490);
-  outerGrad.addColorStop(0, 'rgba(0,0,0,0.84)');
-  outerGrad.addColorStop(0.55, 'rgba(0,0,0,0.68)');
-  outerGrad.addColorStop(0.82, 'rgba(0,0,0,0.24)');
+  sCtx.scale(0.45, 0.93);
+  const outerGrad = sCtx.createRadialGradient(0, 0, 110, 0, 0, 480);
+  outerGrad.addColorStop(0, 'rgba(0,0,0,0.90)');
+  outerGrad.addColorStop(0.54, 'rgba(0,0,0,0.72)');
+  outerGrad.addColorStop(0.80, 'rgba(0,0,0,0.22)');
   outerGrad.addColorStop(1, 'rgba(0,0,0,0)');
   sCtx.fillStyle = outerGrad;
   sCtx.beginPath();
-  sCtx.arc(0, 0, 490, 0, Math.PI * 2);
+  sCtx.arc(0, 0, 480, 0, Math.PI * 2);
   sCtx.fill();
   sCtx.restore();
 
-  // Crisp dark inner under-chassis shadow rectangle (soft-blurred via layered fills)
-  sCtx.fillStyle = 'rgba(0,0,0,0.52)';
+  // Crisp dark inner under-chassis shadow
+  sCtx.fillStyle = 'rgba(0,0,0,0.62)';
   sCtx.beginPath();
-  sCtx.roundRect(118, 125, 276, 774, 86);
+  sCtx.roundRect(122, 130, 268, 764, 82);
   sCtx.fill();
 
-  // Four intense tire contact patches directly beneath each tire footprint
+  // Four tight, intense tire contact footprints directly beneath each rubber contact patch
   const tireSpots: Array<[number, number]> = [
-    [122, 232],
-    [390, 232],
-    [122, 772],
-    [390, 772],
+    [120, 234],
+    [392, 234],
+    [120, 770],
+    [392, 770],
   ];
   for (const [cx, cy] of tireSpots) {
-    const tg = sCtx.createRadialGradient(cx, cy, 10, cx, cy, 72);
-    tg.addColorStop(0, 'rgba(0,0,0,0.98)');
-    tg.addColorStop(0.45, 'rgba(0,0,0,0.65)');
+    const tg = sCtx.createRadialGradient(cx, cy, 8, cx, cy, 62);
+    tg.addColorStop(0, 'rgba(0,0,0,1.0)');
+    tg.addColorStop(0.42, 'rgba(0,0,0,0.78)');
     tg.addColorStop(1, 'rgba(0,0,0,0)');
     sCtx.fillStyle = tg;
     sCtx.beginPath();
-    sCtx.arc(cx, cy, 72, 0, Math.PI * 2);
+    sCtx.arc(cx, cy, 62, 0, Math.PI * 2);
     sCtx.fill();
   }
   const contactShadow = register(finalizeTexture(shadowCanvas, true, aniso));
@@ -670,10 +756,18 @@ export function createCarTextureBundle(
   }
   const brushedMetalBump = register(finalizeTexture(brushCanvas, false, aniso, 2, 2));
 
-  const internals = createInternalTextureSuite(aniso, scale);
+  // Lazy on-demand baking of the 49 internal PBR engine & cabin textures (saves cold-start RAM & boot time on mobile)
+  let bakedInternals: InternalTextureSuite | null = null;
+  const getInternals = (): InternalTextureSuite => {
+    if (!bakedInternals) {
+      bakedInternals = createInternalTextureSuite(aniso, scale);
+    }
+    return bakedInternals;
+  };
 
   return {
     studioEnvMap,
+    studioEnvMapDaylight,
     floorDiffuse,
     floorRoughness,
     contactShadow,
@@ -694,9 +788,13 @@ export function createCarTextureBundle(
     rearBadgeSe,
     castAlumBump,
     brushedMetalBump,
-    internals,
+    get internals() {
+      return getInternals();
+    },
+    hasInternalsBaked: () => bakedInternals !== null,
     dispose: () => {
-      internals.dispose();
+      bakedInternals?.dispose();
+      bakedInternals = null;
       for (const tex of textures) {
         tex.dispose();
       }

@@ -106,8 +106,11 @@ export interface VehicleInteractiveState {
   rearBumperOpen: boolean;
   starkExplode: number; // 0 = assembled, 1 = full Stark floating disassembly
   engineExplode: number; // 0 = assembled engine, 1 = deep internal engine teardown
+  bodyXray: number; // 0 = solid real Hyundai shell, 1 = translucent cutaway revealing engine & cabin
   hologramMode: boolean; // Stark blueprint wireframe overlay
   showCalloutPins: boolean; // Floating 3D-projected part pins
+  // Tactile Web Audio sound effects (door thuds, mechanical clicks, 1.6L engine idle/rev)
+  soundEnabled: boolean;
   // Graphics / Mobile Performance Tier
   qualityMode: QualityMode;
 }
@@ -142,8 +145,10 @@ export const INITIAL_VEHICLE_STATE: VehicleInteractiveState = {
   rearBumperOpen: false,
   starkExplode: 0,
   engineExplode: 0,
+  bodyXray: 0,
   hologramMode: false,
-  showCalloutPins: true,
+  showCalloutPins: false,
+  soundEnabled: true,
   qualityMode: 'auto',
 };
 
@@ -298,48 +303,48 @@ export const CAMERA_PRESETS: CameraPreset[] = [
 export const STUDIO_ENVIRONMENTS: StudioEnvironment[] = [
   {
     id: 'showroom',
-    label: 'Night Showroom',
-    bgHex: '#12161d',
-    fogHex: '#12161d',
-    floorHex: '#191e26',
-    keyColor: '#fff5e8',
-    keyIntensity: 2.8,
-    hemiSky: '#b7cce8',
-    hemiGround: '#1c2129',
-    hemiIntensity: 1.05,
-    rimColor: '#a6c8f5',
-    rimIntensity: 2.1,
-    exposure: 1.15,
+    label: 'Obsidian Studio',
+    bgHex: '#07080a',
+    fogHex: '#07080a',
+    floorHex: '#0d1015',
+    keyColor: '#fff6ea',
+    keyIntensity: 1.75,
+    hemiSky: '#a8bdd6',
+    hemiGround: '#0d1016',
+    hemiIntensity: 0.42,
+    rimColor: '#b4cbe8',
+    rimIntensity: 1.35,
+    exposure: 1.02,
   },
   {
     id: 'daylight',
-    label: 'Daylight Studio',
-    bgHex: '#dfe4eb',
-    fogHex: '#dfe4eb',
-    floorHex: '#cfd6df',
-    keyColor: '#fffaf0',
-    keyIntensity: 2.6,
-    hemiSky: '#f4f7fb',
-    hemiGround: '#9aa4b2',
-    hemiIntensity: 1.45,
-    rimColor: '#d9e7fa',
-    rimIntensity: 1.25,
-    exposure: 1.05,
+    label: 'Gallery White',
+    bgHex: '#e7ebf0',
+    fogHex: '#e7ebf0',
+    floorHex: '#dfe4eb',
+    keyColor: '#fffcf5',
+    keyIntensity: 1.55,
+    hemiSky: '#f8fafc',
+    hemiGround: '#a8b0bc',
+    hemiIntensity: 0.95,
+    rimColor: '#dce7f5',
+    rimIntensity: 0.85,
+    exposure: 0.96,
   },
   {
     id: 'dusk',
-    label: 'Architectural Dusk',
-    bgHex: '#1e2430',
-    fogHex: '#1e2430',
-    floorHex: '#252b38',
-    keyColor: '#ffd2a3',
-    keyIntensity: 2.9,
-    hemiSky: '#7d9bc2',
-    hemiGround: '#242228',
-    hemiIntensity: 1.0,
-    rimColor: '#90b8f0',
-    rimIntensity: 1.9,
-    exposure: 1.12,
+    label: 'Seoul Dusk',
+    bgHex: '#11141c',
+    fogHex: '#11141c',
+    floorHex: '#131720',
+    keyColor: '#ffd19e',
+    keyIntensity: 1.85,
+    hemiSky: '#7c97ba',
+    hemiGround: '#141318',
+    hemiIntensity: 0.48,
+    rimColor: '#98b9e4',
+    rimIntensity: 1.3,
+    exposure: 1.0,
   },
 ];
 

@@ -17,6 +17,7 @@ export type CustomGlbSource = File | { url: string; fileName: string; isBundledC
 interface ExplodablePartRecord {
   mesh: THREE.Mesh;
   info: CustomPartInfo;
+  isWheelOrTire: boolean;
   restLocalPos: THREE.Vector3;
   explodeLocalDelta: THREE.Vector3;
   originalMaterials: THREE.Material | THREE.Material[];
@@ -34,7 +35,7 @@ export interface CustomGlbHandle {
   update: (
     explodeTarget: number,
     hologramMode: boolean,
-    ghostShellForEngine: boolean,
+    xrayAmount: number,
     dt: number,
   ) => boolean;
   setPartHidden: (meshKey: string, hidden: boolean) => void;
@@ -128,21 +129,35 @@ export async function loadCustomGlbModel(
   let totalTriangles = 0;
   let matchedPartsCount = 0;
 
-  // Holographic cyan wireframe material shared across custom parts when Hologram mode is toggled
+  // Architectural hologram blueprint wireframe material
   const holoMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
+    color: 0x93c5fd,
     wireframe: true,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.36,
   });
 
-  // Subtle translucent x-ray shell when inspecting the 1.6L engine internals inside the real car
-  const engineGhostMat = new THREE.MeshBasicMaterial({
-    color: 0x64748b,
+  // Smooth continuous architectural X-Ray body shell material (peels back to expose real PBR engine & cabin)
+  const xrayBodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xb8c4d4,
+    metalness: 0.18,
+    roughness: 0.22,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.16,
     depthWrite: false,
     side: THREE.FrontSide,
+  });
+
+  // Grounded translucent wheel/tire material during X-Ray cutaway so stance remains unmistakable
+  const xrayWheelMat = new THREE.MeshStandardMaterial({
+    color: 0x333a45,
+    metalness: 0.35,
+    roughness: 0.52,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
   });
 
   rawMeshes.forEach((mesh, idx) => {
@@ -211,14 +226,14 @@ export async function loadCustomGlbModel(
         }
 
         // Enrich untextured internal/mechanical GLB parts with subtle procedural PBR micro-grain
+        // (uses core bundle maps so the 49 deep engine-teardown textures stay lazy-baked until needed!)
         if (studioTextures && !std.bumpMap && !std.normalMap && mesh.geometry.attributes.uv) {
-          const iTex = studioTextures.internals;
           if (/seat_fabric|gear_cloth|fabric|cloth/.test(mLower)) {
             std.bumpMap = studioTextures.clothBump;
             std.bumpScale = 0.008;
           } else if (/dashboard|leather|plastic|steering|interior/.test(mLower)) {
-            std.bumpMap = iTex.dashGrainBump;
-            std.bumpScale = 0.006;
+            std.bumpMap = studioTextures.castAlumBump;
+            std.bumpScale = 0.0045;
           } else if (/brakedisk|brake|disc|rotor/.test(mLower)) {
             std.bumpMap = studioTextures.brushedMetalBump;
             std.bumpScale = 0.006;
@@ -228,8 +243,8 @@ export async function loadCustomGlbModel(
             std.bumpMap = studioTextures.radiatorCore;
             std.bumpScale = 0.01;
           } else if (/tyre|tire|rubber/.test(mLower)) {
-            std.bumpMap = iTex.epdmRubberBump;
-            std.bumpScale = 0.009;
+            std.bumpMap = studioTextures.tireBump;
+            std.bumpScale = 0.008;
           } else if (/rim|alloy|chrome|metal/.test(mLower) && !/glass|paint/.test(mLower)) {
             std.bumpMap = studioTextures.brushedMetalBump;
             std.bumpScale = 0.003;
@@ -266,9 +281,14 @@ export async function loadCustomGlbModel(
     partInfos.push(info);
     interactiveMeshes.push(mesh);
 
+    const isWheelOrTire = /wheel|tyre|tire|rim|alloy|brake|caliper/i.test(
+      `${rawName} ${materialName}`,
+    );
+
     parts.push({
       mesh,
       info,
+      isWheelOrTire,
       restLocalPos: mesh.position.clone(),
       explodeLocalDelta,
       originalMaterials: mesh.material,
@@ -277,15 +297,15 @@ export async function loadCustomGlbModel(
     });
   });
 
-  // 3. Stark Holographic Tether Lines connecting exploded custom parts back to core
+  // 3. Subtle architectural tether lines connecting exploded custom parts back to core
   const tetherCap = Math.min(parts.length, 160);
   const tetherPositions = new Float32Array(tetherCap * 6);
   const tetherGeo = new THREE.BufferGeometry();
   tetherGeo.setAttribute('position', new THREE.BufferAttribute(tetherPositions, 3));
   const tetherMat = new THREE.LineBasicMaterial({
-    color: 0x38bdf8,
+    color: 0x94a3b8,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.24,
   });
   const tethers = new THREE.LineSegments(tetherGeo, tetherMat);
   tethers.visible = false;
@@ -293,27 +313,29 @@ export async function loadCustomGlbModel(
   root.add(tethers);
 
   let currentExplode = 0;
-  let activeVisualMode: 'normal' | 'holo' | 'ghost' = 'normal';
+  let currentXray = 0;
+  let activeVisualMode: 'normal' | 'holo' | 'xray' = 'normal';
   let isolatedKey: string | null = null;
 
   const applyPaint = (finish: ExteriorFinish) => {
+    xrayBodyMat.color.set(finish.hex).lerp(new THREE.Color(0xcbd5e1), 0.55);
     for (const mat of paintMaterials) {
       mat.color.set(finish.hex);
-      mat.metalness = Math.min(0.52, finish.metalness * 0.72);
-      mat.roughness = Math.max(0.22, finish.roughness + 0.06);
-      mat.envMapIntensity = 0.88;
+      mat.metalness = Math.min(0.62, finish.metalness * 0.8);
+      mat.roughness = Math.max(0.16, finish.roughness + 0.03);
+      mat.envMapIntensity = 1.05;
       mat.needsUpdate = true;
     }
   };
 
   const applyLights = (headlightsOn: boolean) => {
     for (const mat of headlightMaterials) {
-      mat.emissive.set(headlightsOn ? 0xe8f4ff : 0x000000);
-      mat.emissiveIntensity = headlightsOn ? 1.55 : 0;
+      mat.emissive.set(headlightsOn ? 0xf2f8ff : 0x000000);
+      mat.emissiveIntensity = headlightsOn ? 2.45 : 0;
     }
     for (const mat of taillightMaterials) {
-      mat.emissive.set(headlightsOn ? 0xdc2626 : 0x000000);
-      mat.emissiveIntensity = headlightsOn ? 1.25 : 0;
+      mat.emissive.set(headlightsOn ? 0xef2323 : 0x000000);
+      mat.emissiveIntensity = headlightsOn ? 1.85 : 0;
     }
   };
 
@@ -330,15 +352,22 @@ export async function loadCustomGlbModel(
   const update = (
     explodeTarget: number,
     hologramMode: boolean,
-    ghostShellForEngine: boolean,
+    xrayTarget: number,
     dt: number,
   ): boolean => {
     let moving = false;
 
-    const nextMode: 'normal' | 'holo' | 'ghost' = hologramMode
+    const clampedXrayTarget = Math.max(0, Math.min(1, xrayTarget));
+    const nextXray = dampValue(currentXray, clampedXrayTarget, 7.5, dt);
+    if (Math.abs(nextXray - currentXray) > 0.001) {
+      moving = true;
+    }
+    currentXray = Math.abs(clampedXrayTarget - nextXray) < 0.002 ? clampedXrayTarget : nextXray;
+
+    const nextMode: 'normal' | 'holo' | 'xray' = hologramMode
       ? 'holo'
-      : ghostShellForEngine
-        ? 'ghost'
+      : currentXray > 0.02
+        ? 'xray'
         : 'normal';
 
     if (activeVisualMode !== nextMode) {
@@ -347,10 +376,18 @@ export async function loadCustomGlbModel(
         rec.mesh.material =
           nextMode === 'holo'
             ? holoMat
-            : nextMode === 'ghost'
-              ? engineGhostMat
+            : nextMode === 'xray'
+              ? rec.isWheelOrTire
+                ? xrayWheelMat
+                : xrayBodyMat
               : rec.originalMaterials;
       }
+    }
+
+    if (nextMode === 'xray') {
+      // Smooth continuous peel from semi-translucent painted glass (0.72) down to crisp architectural X-ray (0.11)
+      xrayBodyMat.opacity = 0.72 - currentXray * 0.61;
+      xrayWheelMat.opacity = 0.85 - currentXray * 0.36;
     }
 
     const nextExplode = dampValue(currentExplode, explodeTarget, 6.2, dt);
@@ -455,7 +492,8 @@ export async function loadCustomGlbModel(
       }
     }
     holoMat.dispose();
-    engineGhostMat.dispose();
+    xrayBodyMat.dispose();
+    xrayWheelMat.dispose();
     tetherGeo.dispose();
     tetherMat.dispose();
   };

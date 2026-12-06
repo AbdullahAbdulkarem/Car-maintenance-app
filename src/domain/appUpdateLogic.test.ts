@@ -27,6 +27,8 @@ test('isNewerBuildVersion compares monotonic run numbers and commit SHAs', () =>
   assert.equal(isNewerBuildVersion('local-dev', '1.0.1-abc1234'), true);
   assert.equal(isNewerBuildVersion('1.0.4-abc1234', '1.0.4-abc1234'), false);
   assert.equal(isNewerBuildVersion('1.0.4-abc1234', '1.0.5-def5678'), true);
+  assert.equal(isNewerBuildVersion('1.0.4-ota-public', '2.0.1-abc1234'), true);
+  assert.equal(isNewerBuildVersion('2.0.1-abc1234', '1.0.9-def5678'), false);
   assert.equal(isNewerBuildVersion('1.0.6-abc1234', '1.0.5-def5678'), false);
   assert.equal(isNewerBuildVersion('1.0.6-abc1234', '1.0.6-def5678'), true);
   assert.equal(isNewerBuildVersion('1.0.6-abc1234', ''), false);

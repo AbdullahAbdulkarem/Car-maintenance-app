@@ -7,7 +7,18 @@ import './index.css';
 // Register offline-first auto-updating Service Worker in web/PWA mode.
 // Inside the native Android Capacitor APK, local files are already packed natively
 // and CapacitorUpdater handles automatic background OTA bundle updates.
-if (!Capacitor.isNativePlatform()) {
+if (Capacitor.isNativePlatform()) {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        for (const reg of regs) {
+          reg.unregister().catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
+} else {
   registerSW({
     immediate: true,
     onRegisteredSW(_swUrl, registration) {

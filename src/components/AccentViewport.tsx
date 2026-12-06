@@ -2,6 +2,10 @@ import { DragEvent, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
   CAMERA_PRESETS,
   CameraPresetId,
@@ -263,7 +267,7 @@ export function AccentViewport({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = getStudioEnvironment(stateRef.current.environmentId).exposure;
     renderer.setPixelRatio(activeProfile.pixelRatio);
     renderer.shadowMap.enabled = activeProfile.shadows;
     renderer.shadowMap.type = activeProfile.softShadows
@@ -308,123 +312,184 @@ export function AccentViewport({
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     pmremGenerator.compileEquirectangularShader();
-    const envTarget = pmremGenerator.fromEquirectangular(textures.studioEnvMap);
-    scene.environment = envTarget.texture;
+    const envTargetDark = pmremGenerator.fromEquirectangular(textures.studioEnvMap);
+    const envTargetDaylight = pmremGenerator.fromEquirectangular(textures.studioEnvMapDaylight);
+    scene.environment =
+      stateRef.current.environmentId === 'daylight'
+        ? envTargetDaylight.texture
+        : envTargetDark.texture;
     pmremGenerator.dispose();
 
-    // Camera & OrbitControls
+    // Camera & OrbitControls (portrait-responsive distance so full car fits bumper-to-bumper on mobile)
     const heroPreset = CAMERA_PRESETS[0];
-    const camera = new THREE.PerspectiveCamera(heroPreset.fov, initW / initH, 0.05, 80);
-    camera.position.set(...heroPreset.position);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const playIntroSweep = !isSoftwareGl && !prefersReducedMotion;
+
+    const getPortraitScale = (w: number, h: number) => {
+      const aspect = w / Math.max(h, 1);
+      if (aspect >= 1.0) return 1.0;
+      return Math.min(2.04, Math.max(1.0, 1.08 / Math.max(0.42, aspect)));
+    };
+
+    const setResponsivePresetPos = (
+      preset: (typeof CAMERA_PRESETS)[number],
+      w: number,
+      h: number,
+      outPos: THREE.Vector3,
+    ) => {
+      const scale = getPortraitScale(w, h);
+      const tx = preset.target[0];
+      const ty = preset.target[1];
+      const tz = preset.target[2];
+      outPos.set(
+        tx + (preset.position[0] - tx) * scale,
+        ty + (preset.position[1] - ty) * (1 + (scale - 1) * 0.55),
+        tz + (preset.position[2] - tz) * scale,
+      );
+    };
+
+    const camera = new THREE.PerspectiveCamera(
+      playIntroSweep ? 38 : heroPreset.fov,
+      initW / initH,
+      0.05,
+      80,
+    );
+    const initHeroPos = new THREE.Vector3();
+    setResponsivePresetPos(heroPreset, initW, initH, initHeroPos);
+    if (playIntroSweep) {
+      const introScale = getPortraitScale(initW, initH);
+      camera.position.set(5.45 * introScale, 1.02 + (introScale - 1) * 0.45, 5.25 * introScale);
+    } else {
+      camera.position.copy(initHeroPos);
+    }
 
     const controls = new OrbitControls(camera, canvas);
-    controls.target.set(...heroPreset.target);
+    controls.target.set(
+      playIntroSweep ? 0.18 : heroPreset.target[0],
+      heroPreset.target[1],
+      playIntroSweep ? 0.22 : heroPreset.target[2],
+    );
     controls.enableDamping = activeProfile.enableDamping;
     controls.dampingFactor = 0.08;
     controls.enablePan = true;
     controls.panSpeed = 0.65;
     controls.minDistance = 0.6;
-    controls.maxDistance = 9.8;
+    controls.maxDistance = 13.5;
     controls.minPolarAngle = 0.12;
     controls.maxPolarAngle = Math.PI / 2 - 0.03;
     controls.update();
 
-    // Built-in 2020 Hyundai Accent SE 3D Model
-    const carModel: AccentModelHandle = buildAccent2020Model(
-      textures,
-      isSoftwareGl,
-      activeProfile,
-      getExteriorFinish(stateRef.current.paintId),
-      getInteriorFinish(stateRef.current.interiorId),
-    );
-    scene.add(carModel.root);
+    // Lazy on-demand procedural 2020 Hyundai Accent SE internal engine & cabin rig.
+    // Deferred until X-Ray, hood/doors open, engine teardown, or built-in model switch
+    // so cold-start boot & mobile RAM stay ultra-lean!
+    let carModel: AccentModelHandle | null = null;
+    const ensureCarModel = (): AccentModelHandle => {
+      if (!carModel) {
+        carModel = buildAccent2020Model(
+          textures,
+          isSoftwareGl,
+          activeProfile,
+          getExteriorFinish(stateRef.current.paintId),
+          getInteriorFinish(stateRef.current.interiorId),
+        );
+        carModel.applyHologram(stateRef.current.hologramMode);
+        scene.add(carModel.root);
+      }
+      return carModel;
+    };
+
+    // If no bundled/custom GLB is supplied at mount, build the procedural model immediately
+    if (!customModelSource) {
+      ensureCarModel();
+    }
 
     // Optional Active Custom .GLB Model Handle
     let customModel: CustomGlbHandle | null = null;
     let loadSeq = 0;
 
     // =========================================================================
-    // ARCHITECTURAL OBSIDIAN TURNTABLE & STARK WORKSHOP RING
+    // ARCHITECTURAL SHOWROOM FLOOR (POLISHED MICRO-CONCRETE + FLUSH TITANIUM INLAY)
     // =========================================================================
     const studioDisposables: Array<{ dispose: () => void }> = [];
 
-    const floorMat = new THREE.MeshStandardMaterial({
+    const isInitDay = initialEnv.id === 'daylight';
+    const floorMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(initialEnv.floorHex),
       map: textures.floorDiffuse,
       roughnessMap: textures.floorRoughness,
-      roughness: 0.64,
-      metalness: 0.18,
+      roughness: isInitDay ? 0.64 : 0.78,
+      metalness: 0.04,
+      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.12 : 0.16,
+      clearcoatRoughness: 0.42,
+      envMapIntensity: isInitDay ? 0.36 : 0.2,
     });
-    const floorGeo = new THREE.CircleGeometry(28, 48);
+    const floorGeo = new THREE.CircleGeometry(30, 56);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.position.y = -0.025;
+    floorMesh.position.y = -0.022;
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
     studioDisposables.push(floorMat, floorGeo);
 
-    const plinthGeo = new THREE.CylinderGeometry(3.15, 3.24, 0.026, 64);
-    const plinthMat = new THREE.MeshStandardMaterial({
-      color: 0x131720,
-      roughness: 0.34,
-      metalness: 0.35,
+    // Subtle recessed architectural turntable plinth (matte honed obsidian basalt / gallery limestone)
+    const plinthGeo = new THREE.CylinderGeometry(3.15, 3.22, 0.022, 72);
+    const plinthMat = new THREE.MeshPhysicalMaterial({
+      color: isInitDay ? 0xd6dce4 : 0x0b0d12,
+      roughness: isInitDay ? 0.56 : 0.68,
+      metalness: 0.08,
+      clearcoat: isSoftwareGl ? 0 : 0.15,
+      clearcoatRoughness: 0.4,
+      envMapIntensity: isInitDay ? 0.34 : 0.22,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
-    plinth.position.y = -0.013;
+    plinth.position.y = -0.011;
     plinth.receiveShadow = true;
     scene.add(plinth);
     studioDisposables.push(plinthGeo, plinthMat);
 
-    // Primary brushed-steel turntable ring (glows crisp Stark cyan when exploding or in hologram mode!)
-    const ringGeo = new THREE.TorusGeometry(3.16, 0.013, 8, 72);
-    ringGeo.rotateX(Math.PI / 2);
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0x7c8fa6,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.12,
-      metalness: 0.88,
-      roughness: 0.24,
-    });
-    const plinthRing = new THREE.Mesh(ringGeo, ringMat);
-    plinthRing.position.y = 0.003;
-    scene.add(plinthRing);
-    studioDisposables.push(ringGeo, ringMat);
-
-    // Subtle outer workshop scale halo ring
-    const outerRingGeo = new THREE.TorusGeometry(3.52, 0.005, 6, 72);
-    outerRingGeo.rotateX(Math.PI / 2);
-    const outerRingMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.22,
-    });
-    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
-    outerRing.position.y = 0.002;
-    scene.add(outerRing);
-    studioDisposables.push(outerRingGeo, outerRingMat);
-
-    // Baked radial ambient-occlusion contact shadow directly under the vehicle
-    const shadowPlaneGeo = new THREE.PlaneGeometry(2.35, 4.95);
-    shadowPlaneGeo.rotateX(-Math.PI / 2);
-    const shadowPlaneMat = new THREE.MeshBasicMaterial({
-      map: textures.contactShadow,
-      transparent: true,
-      opacity: 0.74,
-      depthWrite: false,
+    // Flush hairline brushed-titanium architectural inlay (replaces dated glowing cyan rings)
+    const inlayGeo = new THREE.RingGeometry(3.148, 3.164, 96);
+    inlayGeo.rotateX(-Math.PI / 2);
+    const inlayMat = new THREE.MeshStandardMaterial({
+      color: isInitDay ? 0x9aa4b2 : 0x2f3640,
+      metalness: 0.78,
+      roughness: 0.36,
+      envMapIntensity: isInitDay ? 0.5 : 0.35,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
+    const plinthInlay = new THREE.Mesh(inlayGeo, inlayMat);
+    plinthInlay.position.y = 0.002;
+    scene.add(plinthInlay);
+    studioDisposables.push(inlayGeo, inlayMat);
+
+    // Tight grounded radial ambient-occlusion contact shadow directly beneath chassis & 4 tires
+    const shadowPlaneGeo = new THREE.PlaneGeometry(2.3, 4.9);
+    shadowPlaneGeo.rotateX(-Math.PI / 2);
+    const shadowPlaneMat = new THREE.MeshBasicMaterial({
+      map: textures.contactShadow,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
     const contactShadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
-    contactShadowPlane.position.set(0, 0.005, 0.02);
+    contactShadowPlane.position.set(0, 0.004, 0.02);
     scene.add(contactShadowPlane);
     studioDisposables.push(shadowPlaneGeo, shadowPlaneMat);
 
-    const softboxBarGeo = new THREE.BoxGeometry(0.14, 0.03, 5.2);
-    const softboxBarMat = new THREE.MeshBasicMaterial({ color: 0xeef6ff });
+    // Architectural overhead studio canopy softbox rails (high enough to stay out of portrait camera frame)
+    const softboxBarGeo = new THREE.BoxGeometry(0.16, 0.028, 5.4);
+    const softboxBarMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fb });
     for (const sx of [-1.25, 0, 1.25]) {
       const bar = new THREE.Mesh(softboxBarGeo, softboxBarMat);
-      bar.position.set(sx, 3.9, 0);
+      bar.position.set(sx, 6.4, 0);
       scene.add(bar);
     }
     studioDisposables.push(softboxBarGeo, softboxBarMat);
@@ -486,12 +551,45 @@ export function AccentViewport({
     };
     syncRectAreaLights(activeProfile.rectAreaLights);
 
+    // Selective HDR Headlight/Taillight Bloom Composer (strictly hardware GPU Balanced/Ultra only!)
+    let composer: EffectComposer | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+    const ensureComposer = () => {
+      if (composer || isSoftwareGl) return;
+      composer = new EffectComposer(renderer);
+      composer.setPixelRatio(activeProfile.pixelRatio);
+      composer.setSize(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
+      composer.addPass(new RenderPass(scene, camera));
+      // Threshold > 1.18 ensures ONLY HDR emissive headlights, DRLs, and taillights bloom softly
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(
+          Math.max(1, Math.floor(container.clientWidth / 2)),
+          Math.max(1, Math.floor(container.clientHeight / 2)),
+        ),
+        0.26,
+        0.42,
+        1.18,
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+    };
+    const shouldUseBloom = () => !isSoftwareGl && activeProfile.tier !== 'fast';
+    if (shouldUseBloom()) {
+      ensureComposer();
+    }
+
     const applyResolvedProfile = (nextProfile: PerformanceProfile) => {
       activeProfile = nextProfile;
       renderer.setPixelRatio(nextProfile.pixelRatio);
       const w = Math.max(container.clientWidth, 1);
       const h = Math.max(container.clientHeight, 1);
       renderer.setSize(w, h, false);
+      if (shouldUseBloom()) {
+        ensureComposer();
+        composer?.setPixelRatio(nextProfile.pixelRatio);
+        composer?.setSize(w, h);
+        bloomPass?.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+      }
 
       renderer.shadowMap.enabled = nextProfile.shadows;
       renderer.shadowMap.type = nextProfile.softShadows
@@ -502,7 +600,7 @@ export function AccentViewport({
 
       syncRectAreaLights(nextProfile.rectAreaLights);
       controls.enableDamping = nextProfile.enableDamping;
-      carModel.applyQuality(nextProfile);
+      carModel?.applyQuality(nextProfile);
       onResolvedQualityChangeRef.current?.(nextProfile.tier);
     };
 
@@ -521,8 +619,9 @@ export function AccentViewport({
           customModel.dispose();
           customModel = null;
         }
-        carModel.setEngineOnlyMode(false);
-        carModel.root.visible = true;
+        const rig = ensureCarModel();
+        rig.setEngineOnlyMode(false);
+        rig.root.visible = true;
         contactShadowPlane.visible = true;
         requestRender();
         return;
@@ -541,10 +640,17 @@ export function AccentViewport({
           customModel = loaded;
           loaded.applyPaint(getExteriorFinish(stateRef.current.paintId));
           loaded.applyLights(stateRef.current.headlightsOn);
-          carModel.root.visible = false;
+          if (carModel) {
+            carModel.root.visible = false;
+          }
           contactShadowPlane.visible = loaded.isBundledCar;
           scene.add(loaded.root);
-          loaded.update(stateRef.current.starkExplode, stateRef.current.hologramMode, false, 1);
+          loaded.update(
+            stateRef.current.starkExplode,
+            stateRef.current.hologramMode,
+            stateRef.current.bodyXray,
+            1,
+          );
           onCustomModelLoadedRef.current?.(loaded.summary);
 
           if (!loaded.isBundledCar) {
@@ -595,6 +701,8 @@ export function AccentViewport({
     // =========================================================================
     applyEnvRef.current = (envId: string) => {
       const env = getStudioEnvironment(envId);
+      const isDay = envId === 'daylight';
+      scene.environment = isDay ? envTargetDaylight.texture : envTargetDark.texture;
       if (scene.background instanceof THREE.Color) {
         scene.background.set(env.bgHex);
       } else {
@@ -604,21 +712,27 @@ export function AccentViewport({
         scene.fog.color.set(env.fogHex);
       }
       floorMat.color.set(env.floorHex);
-      plinthMat.color.set(envId === 'daylight' ? '#bfc7d1' : '#131720');
+      floorMat.roughness = isDay ? 0.64 : 0.78;
+      floorMat.envMapIntensity = isDay ? 0.36 : 0.2;
+      plinthMat.color.set(isDay ? '#d6dce4' : '#0b0d12');
+      plinthMat.roughness = isDay ? 0.56 : 0.68;
+      plinthMat.envMapIntensity = isDay ? 0.34 : 0.22;
+      inlayMat.color.set(isDay ? '#9aa4b2' : '#2f3640');
+      inlayMat.envMapIntensity = isDay ? 0.5 : 0.35;
       keyLight.color.set(env.keyColor);
       keyLight.intensity = env.keyIntensity;
       hemiLight.color.set(env.hemiSky);
       hemiLight.groundColor.set(env.hemiGround);
       hemiLight.intensity = env.hemiIntensity;
       rimLight.color.set(env.rimColor);
-      rimLight.intensity = env.rimIntensity * 1.15;
+      rimLight.intensity = env.rimIntensity;
       renderer.toneMappingExposure = env.exposure;
     };
 
     applyMaterialsRef.current = (nextState: VehicleInteractiveState) => {
       const paint = getExteriorFinish(nextState.paintId);
-      carModel.applyPaint(paint);
-      carModel.applyInterior(getInteriorFinish(nextState.interiorId));
+      carModel?.applyPaint(paint);
+      carModel?.applyInterior(getInteriorFinish(nextState.interiorId));
       if (customModel) {
         customModel.applyPaint(paint);
         customModel.applyLights(nextState.headlightsOn);
@@ -626,9 +740,7 @@ export function AccentViewport({
     };
 
     applyHologramRef.current = (enabled: boolean) => {
-      carModel.applyHologram(enabled);
-      ringMat.emissiveIntensity = enabled ? 1.45 : 0.12;
-      outerRingMat.opacity = enabled ? 0.62 : 0.22;
+      carModel?.applyHologram(enabled);
       requestRender();
     };
 
@@ -640,12 +752,18 @@ export function AccentViewport({
       requestRender();
     };
 
-    let camTransitionActive = false;
+    let camTransitionActive = playIntroSweep;
     let targetFov = heroPreset.fov;
+    if (playIntroSweep) {
+      setResponsivePresetPos(heroPreset, initW, initH, _desiredCamPos);
+      _desiredTarget.set(...heroPreset.target);
+    }
 
     startCameraTransitionRef.current = (presetId: CameraPresetId) => {
       const preset = CAMERA_PRESETS.find((p) => p.id === presetId) ?? CAMERA_PRESETS[0];
-      _desiredCamPos.set(...preset.position);
+      const w = Math.max(container.clientWidth, 1);
+      const h = Math.max(container.clientHeight, 1);
+      setResponsivePresetPos(preset, w, h, _desiredCamPos);
       _desiredTarget.set(...preset.target);
       targetFov = preset.fov;
       camTransitionActive = true;
@@ -689,17 +807,19 @@ export function AccentViewport({
       if (customModel) {
         const engineOverlayActive =
           customModel.isBundledCar &&
+          carModel !== null &&
           carModel.root.visible &&
-          (stateRef.current.engineExplode > 0.02 ||
+          (stateRef.current.bodyXray > 0.08 ||
+            stateRef.current.engineExplode > 0.02 ||
             stateRef.current.hoodOpen ||
             stateRef.current.starkExplode > 0.15);
         const ghostEngineFocus =
           engineOverlayActive &&
-          stateRef.current.engineExplode > 0.02 &&
+          (stateRef.current.bodyXray > 0.25 || stateRef.current.engineExplode > 0.02) &&
           stateRef.current.starkExplode < 0.2;
 
-        // When X-ray engine teardown is active inside the bundled GLB, let taps pass straight to 1.6L engine parts
-        if (engineOverlayActive) {
+        // When X-ray cutaway or engine teardown is active inside the bundled GLB, taps pass straight to internal parts
+        if (engineOverlayActive && carModel) {
           const engineHits = raycaster.intersectObjects(carModel.engineInteractiveMeshes, false);
           for (const hit of engineHits) {
             if (!isObjectVisibleInTree(hit.object)) continue;
@@ -730,6 +850,7 @@ export function AccentViewport({
         return null;
       }
 
+      if (!carModel) return null;
       const hits = raycaster.intersectObjects(carModel.interactiveMeshes, false);
       for (const hit of hits) {
         if (!isObjectVisibleInTree(hit.object)) continue;
@@ -832,9 +953,14 @@ export function AccentViewport({
     const updateCalloutPinsDom = () => {
       const bundledEnginePins =
         Boolean(customModel?.isBundledCar) &&
-        (stateRef.current.engineExplode > 0.08 || stateRef.current.hoodOpen);
-      const showPins = stateRef.current.showCalloutPins && (!customModel || bundledEnginePins);
-      const anchors = showPins ? carModel.getCalloutAnchors(stateRef.current) : [];
+        (stateRef.current.bodyXray > 0.15 ||
+          stateRef.current.engineExplode > 0.08 ||
+          stateRef.current.hoodOpen);
+      const showPins =
+        stateRef.current.showCalloutPins &&
+        carModel !== null &&
+        (!customModel || bundledEnginePins);
+      const anchors = showPins && carModel ? carModel.getCalloutAnchors(stateRef.current) : [];
       const w = container.clientWidth;
       const h = container.clientHeight;
       const activePartId = selectedPartIdRef.current;
@@ -979,51 +1105,50 @@ export function AccentViewport({
           }
         }
 
-        // Glow turntable ring subtly whenever Stark explode or Hologram mode is active
-        const energyLevel = Math.max(
-          stateRef.current.starkExplode,
-          stateRef.current.engineExplode * 0.85,
-          stateRef.current.hologramMode ? 1 : 0,
-        );
-        ringMat.emissiveIntensity = 0.14 + energyLevel * 1.35;
-        outerRingMat.opacity = 0.18 + energyLevel * 0.44;
+        // Soften ground contact shadow smoothly when car disassembles upward
+        shadowPlaneMat.opacity = Math.max(0.18, 0.84 - stateRef.current.starkExplode * 0.56);
 
         if (customModel) {
-          const showEngineInside =
+          const autoEngineXray =
+            (stateRef.current.engineExplode > 0.02 || stateRef.current.hoodOpen) &&
+            stateRef.current.starkExplode < 0.2
+              ? 0.92
+              : 0;
+          const effectiveXray = Math.max(stateRef.current.bodyXray, autoEngineXray);
+          const showInternalsInside =
             customModel.isBundledCar &&
-            (stateRef.current.engineExplode > 0.02 ||
+            (effectiveXray > 0.04 ||
+              stateRef.current.engineExplode > 0.02 ||
               stateRef.current.hoodOpen ||
               stateRef.current.starkExplode > 0.15);
-          const ghostShellForEngine =
-            showEngineInside &&
-            (stateRef.current.engineExplode > 0.02 || stateRef.current.hoodOpen) &&
-            stateRef.current.starkExplode < 0.2;
 
           const customMoving = customModel.update(
             stateRef.current.starkExplode,
             stateRef.current.hologramMode,
-            ghostShellForEngine,
+            effectiveXray,
             dt,
           );
           if (customMoving) needsMoreFrames = true;
 
-          if (showEngineInside) {
-            carModel.setEngineOnlyMode(true);
-            carModel.root.visible = true;
-            const engMoving = carModel.updateKinematics(
+          if (showInternalsInside) {
+            const rig = ensureCarModel();
+            rig.setEngineOnlyMode(true);
+            rig.root.visible = true;
+            const engMoving = rig.updateKinematics(
               stateRef.current,
               dt,
               elapsed,
               activeProfile.idleHoverBob,
             );
             if (engMoving) needsMoreFrames = true;
-          } else if (carModel.root.visible) {
+          } else if (carModel && carModel.root.visible) {
             carModel.root.visible = false;
           }
         } else {
-          carModel.setEngineOnlyMode(false);
-          carModel.root.visible = true;
-          const kinematicsMoving = carModel.updateKinematics(
+          const rig = ensureCarModel();
+          rig.setEngineOnlyMode(false);
+          rig.root.visible = true;
+          const kinematicsMoving = rig.updateKinematics(
             stateRef.current,
             dt,
             elapsed,
@@ -1039,7 +1164,11 @@ export function AccentViewport({
           needsMoreFrames = true;
         }
 
-        renderer.render(scene, camera);
+        if (composer && shouldUseBloom()) {
+          composer.render();
+        } else {
+          renderer.render(scene, camera);
+        }
         updateCalloutPinsDom();
 
         // Adaptive FPS Watchdog on hardware GPUs
@@ -1101,6 +1230,10 @@ export function AccentViewport({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (composer) {
+        composer.setSize(w, h);
+        bloomPass?.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+      }
       requestRender();
     };
     const resizeObserver = new ResizeObserver(handleResize);
@@ -1124,9 +1257,11 @@ export function AccentViewport({
       if (customModel) {
         customModel.dispose();
       }
-      carModel.dispose();
+      carModel?.dispose();
       textures.dispose();
-      envTarget.dispose();
+      envTargetDark.dispose();
+      envTargetDaylight.dispose();
+      composer?.dispose();
       for (const item of studioDisposables) {
         item.dispose();
       }
@@ -1186,7 +1321,19 @@ export function AccentViewport({
         aria-label="Interactive 3D model viewport. Drag to orbit, pinch or scroll to zoom, tap any component to inspect or drop a .GLB file to load a custom 3D car or engine."
       />
 
-      {/* Zero-Re-Render 3D-Projected Floating Stark Callout Pins */}
+      {/* Subtle Zero-GPU-Cost Cinematic Edge Vignette focusing eye on vehicle */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[5]"
+        style={{
+          background:
+            vehicleState.environmentId === 'daylight'
+              ? 'radial-gradient(ellipse 78% 72% at 50% 48%, rgba(0,0,0,0) 64%, rgba(15,23,42,0.16) 100%)'
+              : 'radial-gradient(ellipse 76% 70% at 50% 48%, rgba(0,0,0,0) 56%, rgba(3,5,9,0.58) 100%)',
+        }}
+      />
+
+      {/* Zero-Re-Render 3D-Projected Architectural Callout Pins */}
       <div
         className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
         aria-hidden="false"
@@ -1204,40 +1351,40 @@ export function AccentViewport({
               if (partId) onInteractPartRef.current(partId);
             }}
             style={{ opacity: 0, pointerEvents: 'none', left: 0, top: 0 }}
-            className="group absolute flex flex-col items-center transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-sky-400"
+            className="group absolute flex flex-col items-center transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-white"
           >
-            <div className="flex items-center gap-1.5 rounded-md border border-sky-400/35 bg-[#090d14]/92 px-2 py-1 text-left shadow-lg transition-colors group-hover:border-sky-300 group-hover:bg-[#0d1522] group-data-[active=true]:border-sky-300 group-data-[active=true]:bg-[#0c2440]">
+            <div className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0b0d11]/94 px-2.5 py-1 text-left shadow-xl transition-colors group-hover:border-white/35 group-hover:bg-[#12161f] group-data-[active=true]:border-white/50 group-data-[active=true]:bg-[#002C5F]">
               <span
                 ref={(el) => {
                   pinLabelRefs.current[idx] = el;
                 }}
-                className="whitespace-nowrap text-[11px] font-medium text-slate-100"
+                className="whitespace-nowrap text-[11px] font-medium text-neutral-100"
               />
-              <span className="text-slate-500" aria-hidden="true">
+              <span className="text-neutral-500" aria-hidden="true">
                 ·
               </span>
               <span
                 ref={(el) => {
                   pinCostRefs.current[idx] = el;
                 }}
-                className="whitespace-nowrap font-[family-name:var(--font-mono)] text-[10px] font-medium text-emerald-300 tabular-nums"
+                className="whitespace-nowrap font-[family-name:var(--font-mono)] text-[10px] font-medium text-neutral-300 tabular-nums"
               />
             </div>
-            <span className="h-2.5 w-px bg-sky-400/60" aria-hidden="true" />
-            <span className="h-1.5 w-1.5 rounded-full border border-sky-200 bg-sky-400" aria-hidden="true" />
+            <span className="h-2.5 w-px bg-white/40" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 rounded-full border border-white/80 bg-white" aria-hidden="true" />
           </button>
         ))}
       </div>
 
       {/* Drag-and-Drop .GLB Visual Target */}
       {dragOver && (
-        <div className="pointer-events-none absolute inset-4 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-sky-400 bg-[#070a10]/85">
+        <div className="pointer-events-none absolute inset-4 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-white/40 bg-[#07080a]/88">
           <div className="text-center">
             <div className="font-[family-name:var(--font-display)] text-lg font-semibold text-white">
               Drop .GLB / .GLTF 3D Model
             </div>
-            <p className="mt-1 text-xs text-sky-300">
-              Auto-scales to turntable &amp; splits every mesh for Stark disassembly
+            <p className="mt-1 text-xs text-neutral-400">
+              Auto-scales to showroom floor &amp; splits every mesh for disassembly
             </p>
           </div>
         </div>
@@ -1247,14 +1394,14 @@ export function AccentViewport({
       {hoveredPart && (
         <div
           role="tooltip"
-          className="pointer-events-none fixed z-30 hidden max-w-[260px] rounded-lg border border-white/12 bg-[#0a0d13]/95 px-2.5 py-1.5 text-xs shadow-xl sm:block"
+          className="pointer-events-none fixed z-30 hidden max-w-[260px] rounded-lg border border-white/14 bg-[#0b0d11]/95 px-2.5 py-1.5 text-xs shadow-xl sm:block"
           style={{
             left: Math.min(hoveredPart.x + 14, window.innerWidth - 270),
             top: Math.max(64, hoveredPart.y - 44),
           }}
         >
           <div className="font-medium text-white">{hoveredPart.name}</div>
-          <div className="mt-0.5 text-[11px] text-sky-300">{hoveredPart.hint}</div>
+          <div className="mt-0.5 text-[11px] text-neutral-400">{hoveredPart.hint}</div>
         </div>
       )}
     </div>

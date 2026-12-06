@@ -203,18 +203,37 @@ export function useAppUpdater() {
         if (!urls) return;
 
         try {
-          const res = await fetch(urls.apiUrl, {
+          let res = await fetch(urls.apiUrl, {
             headers: { Accept: 'application/vnd.github+json' },
             cache: 'no-store',
           });
+
+          // Fallback to /releases/latest if the latest-apk tag hasn't been created yet
+          if (res.status === 404) {
+            const latestRes = await fetch(
+              `https://api.github.com/repos/${parsedSource.repo}/releases/latest`,
+              {
+                headers: { Accept: 'application/vnd.github+json' },
+                cache: 'no-store',
+              },
+            );
+            if (latestRes.ok) {
+              res = latestRes;
+            }
+          }
 
           if (res.status === 404) {
             setRemoteRelease(null);
             setStatus('error');
             setErrorMessage(
-              'No GitHub release (latest-apk) found yet. Push to main to run the Android APK workflow.',
+              `No public GitHub release found for ${parsedSource.repo}. Make sure the repo is Public and the "Build Auto-Updating Android APK" workflow in GitHub Actions succeeded.`,
             );
             return;
+          }
+          if (res.status === 403) {
+            throw new Error(
+              'GitHub API rate limit reached on this network. Wait a minute and tap Check for Updates again.',
+            );
           }
           if (!res.ok) {
             throw new Error(`GitHub update check returned HTTP ${res.status}`);
