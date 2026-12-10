@@ -1,5 +1,5 @@
 {
-  "version": "1.0.5-showroom-overhaul",
-  "updatedAt": "2026-12-06T17:34:00Z",
-  "notes": "Showroom redesign: HalfFloat HDR lighting, satin obsidian floor, continuous Body X-Ray cutaway, selective headlight bloom, mobile-first swipeable 4-tab bottom sheet, Settings modal, procedural automotive sound effects, and code-split lazy loading."
+  "version": "2.1.0-master-overhaul",
+  "updatedAt": "2026-12-09T17:30:00Z",
+  "notes": "Master 3D Studio Overhaul: physical clearcoat metallic-flake GLB paint, live headlights & blinking hazards, Fresnel X-Ray cutaway, live Z/Y 3D section-cut plane, curved cyclorama cove, 2048px shadows, MacPherson struts & authentic rear drum brakes, open-deck 4-bore engine block with exact slider-crank kinematics, 16 live 3D helical valve springs, flat serpentine belt & timing chain animation, occluded collision-resolved callouts with SVG leaders, Guided 3D Maintenance walkthroughs + offline Service Log, and chunked 3D bundle."
 }

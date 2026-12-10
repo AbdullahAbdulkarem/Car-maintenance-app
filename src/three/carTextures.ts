@@ -24,6 +24,9 @@ export interface CarTextureBundle {
   rearBadgeSe: THREE.CanvasTexture;
   castAlumBump: THREE.CanvasTexture;
   brushedMetalBump: THREE.CanvasTexture;
+  paintFlakeNormal: THREE.CanvasTexture;
+  lightGlowSprite: THREE.CanvasTexture;
+  wheelShadowDisc: THREE.CanvasTexture;
   readonly internals: InternalTextureSuite;
   hasInternalsBaked: () => boolean;
   dispose: () => void;
@@ -91,23 +94,23 @@ function createHdrStudioEnvTexture(
 
   const banks: HdrLightBank[] = isDay
     ? [
-        // Gallery White: soft architectural skylight canopy + clean side fill walls
-        { u0: 0.1, u1: 0.9, v0: 0.05, v1: 0.15, softness: 0.045, r: 4.2, g: 4.15, b: 4.1 },
-        { u0: 0.18, u1: 0.82, v0: 0.2, v1: 0.26, softness: 0.035, r: 2.9, g: 3.0, b: 3.2 },
-        { u0: 0.06, u1: 0.34, v0: 0.31, v1: 0.43, softness: 0.04, r: 2.7, g: 2.65, b: 2.55 },
-        { u0: 0.6, u1: 0.9, v0: 0.32, v1: 0.43, softness: 0.04, r: 2.3, g: 2.45, b: 2.7 },
-        { u0: 0.41, u1: 0.53, v0: 0.35, v1: 0.42, softness: 0.03, r: 2.1, g: 2.15, b: 2.25 },
+        // Gallery White: true high-EV architectural skylight strips + clean side fill banks
+        { u0: 0.12, u1: 0.88, v0: 0.045, v1: 0.115, softness: 0.028, r: 9.2, g: 9.1, b: 9.0 },
+        { u0: 0.18, u1: 0.82, v0: 0.175, v1: 0.225, softness: 0.024, r: 6.4, g: 6.6, b: 6.9 },
+        { u0: 0.06, u1: 0.34, v0: 0.31, v1: 0.42, softness: 0.032, r: 4.8, g: 4.7, b: 4.55 },
+        { u0: 0.62, u1: 0.9, v0: 0.31, v1: 0.42, softness: 0.032, r: 4.1, g: 4.35, b: 4.7 },
+        { u0: 0.42, u1: 0.54, v0: 0.35, v1: 0.41, softness: 0.025, r: 3.4, g: 3.5, b: 3.65 },
       ]
     : [
-        // Obsidian Commercial Light-Tunnel: deep dark walls + crisp specular overhead strips
-        { u0: 0.14, u1: 0.86, v0: 0.07, v1: 0.125, softness: 0.025, r: 5.8, g: 5.7, b: 5.6 },
-        { u0: 0.2, u1: 0.8, v0: 0.175, v1: 0.21, softness: 0.02, r: 3.8, g: 4.0, b: 4.3 },
-        // Warm key flank softbox (sculpts right body crease)
-        { u0: 0.07, u1: 0.34, v0: 0.32, v1: 0.41, softness: 0.03, r: 3.9, g: 3.65, b: 3.3 },
+        // Obsidian Commercial Light-Tunnel: true 13-15 EV overhead softbox strips with crisp dark bays between
+        { u0: 0.12, u1: 0.88, v0: 0.055, v1: 0.105, softness: 0.016, r: 14.5, g: 14.2, b: 13.8 },
+        { u0: 0.18, u1: 0.82, v0: 0.165, v1: 0.198, softness: 0.014, r: 9.6, g: 10.0, b: 10.8 },
+        // Warm key flank softbox (sculpts right body crease with razor-sharp specular shoulder line)
+        { u0: 0.07, u1: 0.34, v0: 0.315, v1: 0.395, softness: 0.022, r: 8.8, g: 8.1, b: 7.2 },
         // Cool architectural fill flank softbox (sculpts left body crease)
-        { u0: 0.62, u1: 0.9, v0: 0.32, v1: 0.41, softness: 0.03, r: 3.1, g: 3.5, b: 4.1 },
-        // Rear rim accent strip
-        { u0: 0.43, u1: 0.55, v0: 0.36, v1: 0.415, softness: 0.022, r: 3.0, g: 3.2, b: 3.5 },
+        { u0: 0.63, u1: 0.91, v0: 0.315, v1: 0.395, softness: 0.022, r: 6.8, g: 7.7, b: 9.2 },
+        // Crisp rear rim accent strip
+        { u0: 0.43, u1: 0.56, v0: 0.355, v1: 0.405, softness: 0.016, r: 7.2, g: 7.6, b: 8.4 },
       ];
 
   const smoothstep = (edge0: number, edge1: number, x: number) => {
@@ -756,6 +759,51 @@ export function createCarTextureBundle(
   }
   const brushedMetalBump = register(finalizeTexture(brushCanvas, false, aniso, 2, 2));
 
+  // 14. Automotive metallic micro-flake tangent-space normal map (gives clearcoat paint authentic sparkle)
+  const [flakeCanvas, flkCtx] = makeCanvas(256, 256);
+  const flkImg = flkCtx.createImageData(256, 256);
+  let seed = 13374209;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 256 * 256; i++) {
+    const isFlake = nextRand() < 0.28;
+    const nx = isFlake ? (nextRand() - 0.5) * 0.55 : (nextRand() - 0.5) * 0.04;
+    const ny = isFlake ? (nextRand() - 0.5) * 0.55 : (nextRand() - 0.5) * 0.04;
+    const nz = Math.sqrt(Math.max(0.1, 1 - nx * nx - ny * ny));
+    const o = i * 4;
+    flkImg.data[o] = Math.round((nx * 0.5 + 0.5) * 255);
+    flkImg.data[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+    flkImg.data[o + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+    flkImg.data[o + 3] = 255;
+  }
+  flkCtx.putImageData(flkImg, 0, 0);
+  const paintFlakeNormal = register(finalizeTexture(flakeCanvas, false, aniso, 18, 18));
+
+  // 15. Lightweight additive headlight/taillight radial halo sprite (shines even on Fast mobile tier without Bloom)
+  const [glowCanvas, glowCtx] = makeCanvas(128, 128);
+  const glowGrad = glowCtx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  glowGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  glowGrad.addColorStop(0.18, 'rgba(255, 250, 238, 0.72)');
+  glowGrad.addColorStop(0.45, 'rgba(255, 238, 205, 0.24)');
+  glowGrad.addColorStop(1.0, 'rgba(255, 220, 180, 0.0)');
+  glowCtx.fillStyle = glowGrad;
+  glowCtx.fillRect(0, 0, 128, 128);
+  const lightGlowSprite = register(finalizeTexture(glowCanvas, true, 1));
+
+  // 16. Tight per-wheel ambient occlusion contact shadow disc (tracks each tire patch dynamically)
+  const [wsCanvas, wsCtx] = makeCanvas(128, 128);
+  wsCtx.clearRect(0, 0, 128, 128);
+  const wsGrad = wsCtx.createRadialGradient(64, 64, 8, 64, 64, 60);
+  wsGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.92)');
+  wsGrad.addColorStop(0.42, 'rgba(0, 0, 0, 0.65)');
+  wsGrad.addColorStop(0.75, 'rgba(0, 0, 0, 0.18)');
+  wsGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  wsCtx.fillStyle = wsGrad;
+  wsCtx.fillRect(0, 0, 128, 128);
+  const wheelShadowDisc = register(finalizeTexture(wsCanvas, false, 1));
+
   // Lazy on-demand baking of the 49 internal PBR engine & cabin textures (saves cold-start RAM & boot time on mobile)
   let bakedInternals: InternalTextureSuite | null = null;
   const getInternals = (): InternalTextureSuite => {
@@ -788,6 +836,9 @@ export function createCarTextureBundle(
     rearBadgeSe,
     castAlumBump,
     brushedMetalBump,
+    paintFlakeNormal,
+    lightGlowSprite,
+    wheelShadowDisc,
     get internals() {
       return getInternals();
     },

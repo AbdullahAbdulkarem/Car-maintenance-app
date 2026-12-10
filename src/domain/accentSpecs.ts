@@ -106,7 +106,9 @@ export interface VehicleInteractiveState {
   rearBumperOpen: boolean;
   starkExplode: number; // 0 = assembled, 1 = full Stark floating disassembly
   engineExplode: number; // 0 = assembled engine, 1 = deep internal engine teardown
-  bodyXray: number; // 0 = solid real Hyundai shell, 1 = translucent cutaway revealing engine & cabin
+  bodyXray: number; // 0 = solid real Hyundai shell, 1 = Fresnel architectural cutaway
+  sectionCut: number; // 0 = full body, 1 = live 3D clipping plane swept through bodywork
+  sectionAxis: 'z' | 'y'; // 'z' = Front-to-Rear cutaway, 'y' = Top-to-Bottom horizontal slice
   hologramMode: boolean; // Stark blueprint wireframe overlay
   showCalloutPins: boolean; // Floating 3D-projected part pins
   // Tactile Web Audio sound effects (door thuds, mechanical clicks, 1.6L engine idle/rev)
@@ -146,6 +148,8 @@ export const INITIAL_VEHICLE_STATE: VehicleInteractiveState = {
   starkExplode: 0,
   engineExplode: 0,
   bodyXray: 0,
+  sectionCut: 0,
+  sectionAxis: 'z',
   hologramMode: false,
   showCalloutPins: false,
   soundEnabled: true,

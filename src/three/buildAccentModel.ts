@@ -40,6 +40,12 @@ import { InteractivePartId } from '../domain/interactiveComponents';
 import { buildHyperCabinInterior } from './buildCabinInterior';
 import { buildHyperEngineBay } from './buildEngineBay';
 import { CarTextureBundle } from './carTextures';
+import {
+  createBeveledBoxGeometry,
+  createFresnelXrayMaterial,
+  createHelicalSpringGeometry,
+  setMaterialHighlightPulse,
+} from './cadHelpers';
 
 export interface CalloutAnchor {
   partId: InteractivePartId;
@@ -53,6 +59,10 @@ export interface AccentModelHandle {
   interactiveMeshes: THREE.Object3D[];
   engineInteractiveMeshes: THREE.Object3D[];
   setEngineOnlyMode: (engineOnly: boolean) => void;
+  setClippingPlanes: (planes: THREE.Plane[]) => void;
+  setSelectedPart: (partId: InteractivePartId | null, elapsedSec: number) => void;
+  setIsolatedPart: (partId: InteractivePartId | null) => void;
+  getPartWorldBounds: (partId: InteractivePartId) => { center: THREE.Vector3; radius: number } | null;
   applyPaint: (finish: ExteriorFinish) => void;
   applyInterior: (finish: InteriorFinish) => void;
   applyQuality: (profile: PerformanceProfile) => void;
@@ -105,11 +115,19 @@ export function buildAccent2020Model(
       metalness: initialPaint.metalness,
       roughness: initialPaint.roughness,
       clearcoat: initialPaint.clearcoat,
-      clearcoatRoughness: initialPaint.clearcoatRoughness,
+      clearcoatRoughness: Math.max(0.035, initialPaint.clearcoatRoughness),
+      normalMap: textures.paintFlakeNormal,
+      normalScale: new THREE.Vector2(
+        0.02 + initialPaint.flakeIntensity * 0.065,
+        0.02 + initialPaint.flakeIntensity * 0.065,
+      ),
       envMapIntensity: 1.55,
       side: THREE.DoubleSide,
     }),
   );
+
+  // Architectural Fresnel X-Ray material for procedural exterior bodywork cutaway
+  const proceduralXrayMat = trackMat(createFresnelXrayMaterial(0x8bb6df, 0xe4f4ff));
 
   const matteTrimMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -655,20 +673,43 @@ export function buildAccent2020Model(
   windshield.renderOrder = 4;
   root.add(windshield);
 
-  // Dark cowl vent deck & articulated windshield wipers
-  const cowlVent = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.44, 0.032, 0.12)), matteTrimMat);
+  // Dark contoured cowl vent deck & curved windshield-hugging articulated wipers
+  const cowlVent = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.44, 0.032, 0.12, 0.012, 0.005)),
+    matteTrimMat,
+  );
   cowlVent.position.set(0, 0.935, 0.89);
   root.add(cowlVent);
 
   const wiperPivots: THREE.Group[] = [];
+  const wiperArmCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.006, 0),
+    new THREE.Vector3(-0.14, 0.012, 0.018),
+    new THREE.Vector3(-0.28, 0.016, 0.014),
+    new THREE.Vector3(-0.44, 0.006, 0.004),
+  ]);
+  const sharedWiperArmGeo = trackGeo(new THREE.TubeGeometry(wiperArmCurve, 14, 0.0055, 6, false));
+  const wiperBladeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.16, 0.002, 0.006),
+    new THREE.Vector3(-0.31, 0.008, 0.013),
+    new THREE.Vector3(-0.48, 0.001, 0.004),
+  ]);
+  const sharedWiperBladeGeo = trackGeo(new THREE.TubeGeometry(wiperBladeCurve, 14, 0.0042, 6, false));
+
   for (const pivotX of [-0.04, 0.42]) {
     const wp = new THREE.Group();
-    wp.position.set(pivotX, 0.955, 0.905);
+    wp.position.set(pivotX, 0.958, 0.908);
     wp.rotation.x = -0.68; // Tilt cleanly along windshield rake plane!
     root.add(wp);
-    const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.013, 0.014)), matteTrimMat);
-    arm.position.set(-0.22, 0, 0);
+    const pivotCap = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.012, 0.014, 0.016, 12)),
+      glossBlackMat,
+    );
+    wp.add(pivotCap);
+    const arm = new THREE.Mesh(sharedWiperArmGeo, matteTrimMat);
     wp.add(arm);
+    const blade = new THREE.Mesh(sharedWiperBladeGeo, glossBlackMat);
+    wp.add(blade);
     wiperPivots.push(wp);
   }
 
@@ -946,8 +987,31 @@ export function buildAccent2020Model(
 
   registerInteractive(frontCrashBarGroup, 'front-crash-bar');
 
-  // Large, Crisp Swept-Back Multi-Reflector Headlamps bridging seamlessly from Grille to Fender!
+  // Large, Crisp Swept-Back Multi-Reflector Headlamps with parabolic cones + mobile-ready glow sprites
   const headlampSpots: THREE.SpotLight[] = [];
+  const headGlowSprites: THREE.Sprite[] = [];
+  const tailGlowSprites: THREE.Sprite[] = [];
+  const headGlowSpriteMat = trackMat(
+    new THREE.SpriteMaterial({
+      map: textures.lightGlowSprite,
+      color: 0xfff5e4,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const tailGlowSpriteMat = trackMat(
+    new THREE.SpriteMaterial({
+      map: textures.lightGlowSprite,
+      color: 0xff2828,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+
   for (const side of [-1, 1] as const) {
     const lampGroup = new THREE.Group();
     lampGroup.position.set(side * 0.60, 0.728, 2.022);
@@ -969,25 +1033,39 @@ export function buildAccent2020Model(
     innerReflector.position.z = 0.012;
     lampGroup.add(innerReflector);
 
-    const bowlGeo = trackGeo(new THREE.SphereGeometry(0.044, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55));
-    bowlGeo.rotateX(Math.PI / 2);
-
-    const lowBeamBowl = new THREE.Mesh(bowlGeo, chromeMat);
-    lowBeamBowl.position.set(-side * 0.048, -0.006, 0.018);
+    // Multi-facet parabolic low-beam & high-beam reflector cones + chrome projector bezel ring
+    const coneGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.016, 0.036, 12, 1, true));
+    coneGeo.rotateX(Math.PI / 2);
+    const lowBeamBowl = new THREE.Mesh(coneGeo, chromeMat);
+    lowBeamBowl.position.set(-side * 0.048, -0.006, 0.016);
     lampGroup.add(lowBeamBowl);
 
+    const projectorRing = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.041, 0.0045, 10, 24)),
+      chromeMat,
+    );
+    projectorRing.position.set(-side * 0.048, -0.006, 0.031);
+    lampGroup.add(projectorRing);
+
+    const highBeamCone = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.032, 0.012, 0.028, 10, 1, true)).rotateX(Math.PI / 2),
+      chromeMat,
+    );
+    highBeamCone.position.set(-side * 0.132, -0.01, 0.012);
+    lampGroup.add(highBeamCone);
+
     const mainBulb = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.033, 18, 16)),
+      trackGeo(new THREE.SphereGeometry(0.029, 18, 16)),
       halogenBulbMat,
     );
-    mainBulb.position.set(-side * 0.048, -0.006, 0.024);
+    mainBulb.position.set(-side * 0.048, -0.006, 0.025);
     lampGroup.add(mainBulb);
 
     const innerBulb = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.025, 16, 14)),
+      trackGeo(new THREE.SphereGeometry(0.022, 16, 14)),
       halogenBulbMat,
     );
-    innerBulb.position.set(-side * 0.132, -0.01, 0.016);
+    innerBulb.position.set(-side * 0.132, -0.01, 0.017);
     lampGroup.add(innerBulb);
 
     // Crisp upper LED-style DRL accent eyebrow running cleanly along the top edge
@@ -1013,6 +1091,14 @@ export function buildAccent2020Model(
     lens.position.z = 0.026;
     lens.renderOrder = 5;
     lampGroup.add(lens);
+
+    // Lightweight additive radial glow halo (ensures luminous headlights on mobile/Fast tier without Bloom!)
+    const hlSprite = new THREE.Sprite(headGlowSpriteMat);
+    hlSprite.position.set(side * 0.59, 0.72, 2.08);
+    hlSprite.scale.set(0.64, 0.42, 1);
+    hlSprite.raycast = () => {};
+    root.add(hlSprite);
+    headGlowSprites.push(hlSprite);
 
     const spot = new THREE.SpotLight(0xfff1d6, 2.2, 8.5, Math.PI / 5, 0.65, 1.8);
     spot.position.set(side * 0.56, 0.71, 2.20);
@@ -1061,6 +1147,14 @@ export function buildAccent2020Model(
     );
     rearTurn.position.set(-side * 0.118, -0.004, 0.014);
     tailGroup.add(rearTurn);
+
+    // Lightweight additive taillight halo sprite
+    const tlSprite = new THREE.Sprite(tailGlowSpriteMat);
+    tlSprite.position.set(side * 0.59, 0.88, -2.15);
+    tlSprite.scale.set(0.56, 0.32, 1);
+    tlSprite.raycast = () => {};
+    root.add(tlSprite);
+    tailGlowSprites.push(tlSprite);
 
     // Flush slim lower bumper red reflector
     const bumperRef = new THREE.Mesh(
@@ -1161,10 +1255,38 @@ export function buildAccent2020Model(
   hoodPanel.receiveShadow = true;
   hoodPivot.add(hoodPanel);
 
-  const hoodLiner = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.012, 0.84)), matteTrimMat);
+  const hoodLiner = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.06, 0.016, 0.84, 0.05, 0.005)),
+    matteTrimMat,
+  );
   hoodLiner.position.set(0, -0.078, 0.52);
   hoodLiner.rotation.x = 0.18;
   hoodPivot.add(hoodLiner);
+
+  // Stamped inner hood perimeter stiffening frame & latch striker (gives real thickness when hood opens)
+  for (const side of [-1, 1] as const) {
+    const hoodRail = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.055, 0.022, 0.94, 0.01, 0.004)),
+      darkSteelMat,
+    );
+    hoodRail.position.set(side * 0.59, -0.088, 0.54);
+    hoodRail.rotation.x = 0.185;
+    hoodPivot.add(hoodRail);
+  }
+  const hoodFrontBeam = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.16, 0.022, 0.06, 0.01, 0.004)),
+    darkSteelMat,
+  );
+  hoodFrontBeam.position.set(0, -0.172, 1.01);
+  hoodPivot.add(hoodFrontBeam);
+
+  const hoodStriker = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.018, 0.004, 8, 16, Math.PI)),
+    chromeMat,
+  );
+  hoodStriker.position.set(0, -0.188, 1.01);
+  hoodStriker.rotation.z = Math.PI;
+  hoodPivot.add(hoodStriker);
 
   // =========================================================================
   // 6. ARTICULATED REAR TRUNK LID & 13.7 CU. FT. CARGO BAY
@@ -1172,6 +1294,14 @@ export function buildAccent2020Model(
   const trunkCargo = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.16, 0.06, 0.54)), carpetMat);
   trunkCargo.position.set(0, 0.62, -1.78);
   root.add(trunkCargo);
+
+  // Trunk gutter lip & weatherstrip seal around cargo opening
+  const trunkSeal = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.18, 0.018, 0.52, 0.04, 0.004)),
+    matteTrimMat,
+  );
+  trunkSeal.position.set(0, 0.94, -1.80);
+  root.add(trunkSeal);
 
   const trunkPivot = new THREE.Group();
   trunkPivot.position.set(0, 1.015, -1.50);
@@ -1181,6 +1311,27 @@ export function buildAccent2020Model(
   trunkLid.castShadow = true;
   trunkLid.receiveShadow = true;
   trunkPivot.add(trunkLid);
+
+  // Molded inner trunk liner panel & gooseneck hinges (gives trunk lid real structural depth!)
+  const trunkInnerLiner = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.06, 0.018, 0.52, 0.04, 0.005)),
+    matteTrimMat,
+  );
+  trunkInnerLiner.position.set(0, -0.022, -0.32);
+  trunkPivot.add(trunkInnerLiner);
+
+  for (const side of [-1, 1] as const) {
+    const hingeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.48, -0.02, -0.05),
+      new THREE.Vector3(side * 0.48, -0.14, -0.14),
+      new THREE.Vector3(side * 0.48, -0.04, -0.26),
+    ]);
+    const hingeArm = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(hingeCurve, 10, 0.009, 6, false)),
+      darkSteelMat,
+    );
+    trunkPivot.add(hingeArm);
+  }
 
   const rearEmblem = createHyundaiEmblem(0.95, chromeMat, glossBlackMat);
   rearEmblem.position.set(0, -0.105, -0.642);
@@ -1220,7 +1371,7 @@ export function buildAccent2020Model(
   trunkPivot.add(seBadge);
 
   // =========================================================================
-  // 7. ARTICULATED FRONT DOORS (SURFACE-CONFORMING CURVED SHEETMETAL & GLASS)
+  // 7. ARTICULATED FRONT DOORS (SURFACE-CONFORMING CURVED SHEETMETAL, JAMBS & HEM FLANGES)
   // =========================================================================
   const leftDoorPivot = new THREE.Group();
   leftDoorPivot.position.set(0.84, 0.56, 0.775);
@@ -1230,10 +1381,35 @@ export function buildAccent2020Model(
   rightDoorPivot.position.set(-0.84, 0.56, 0.775);
   root.add(rightDoorPivot);
 
+  // Recessed body-side door jamb sills & B-pillar striker posts (visible when doors open!)
+  for (const side of [-1, 1] as const) {
+    const sillJamb = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.085, 0.06, 0.92, 0.015, 0.005)),
+      matteTrimMat,
+    );
+    sillJamb.position.set(side * 0.77, 0.24, 0.28);
+    root.add(sillJamb);
+
+    const bStrikerPost = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.075, 0.68, 0.08, 0.012, 0.005)),
+      darkSteelMat,
+    );
+    bStrikerPost.position.set(side * 0.775, 0.58, -0.17);
+    root.add(bStrikerPost);
+
+    const doorStrikerU = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.014, 0.0035, 8, 14, Math.PI)),
+      chromeMat,
+    );
+    doorStrikerU.rotation.y = Math.PI / 2;
+    doorStrikerU.position.set(side * 0.81, 0.68, -0.17);
+    root.add(doorStrikerU);
+  }
+
   const sharedMirrorCapGeo = trackGeo(createSculptedMirrorCapGeometry());
-  const sharedHandleGeo = trackGeo(new THREE.CapsuleGeometry(0.015, 0.138, 6, 12));
-  sharedHandleGeo.rotateX(Math.PI / 2);
-  const sharedHandleCupGeo = trackGeo(new THREE.BoxGeometry(0.008, 0.048, 0.14));
+  // Sculpted beveled ergonomic pull handle (not a raw sausage capsule!)
+  const sharedHandleGeo = trackGeo(createBeveledBoxGeometry(0.022, 0.026, 0.165, 0.008, 0.006));
+  const sharedHandleCupGeo = trackGeo(createBeveledBoxGeometry(0.014, 0.052, 0.145, 0.016, 0.004));
 
   const buildFrontDoor = (pivot: THREE.Group, side: 1 | -1) => {
     const pPos: [number, number, number] = [pivot.position.x, pivot.position.y, pivot.position.z];
@@ -1247,13 +1423,34 @@ export function buildAccent2020Model(
     doorSkin.receiveShadow = true;
     pivot.add(doorSkin);
 
+    // Inner sheetmetal perimeter hem flange & rubber weatherstrip gasket (gives door real physical thickness!)
+    const doorEndCap = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.068, 0.64, 0.032, 0.008, 0.004)),
+      paintMat,
+    );
+    doorEndCap.position.set(-side * 0.018, 0.03, -0.92);
+    pivot.add(doorEndCap);
+
+    const doorBottomHem = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.068, 0.028, 0.90, 0.008, 0.004)),
+      paintMat,
+    );
+    doorBottomHem.position.set(-side * 0.018, -0.295, -0.47);
+    pivot.add(doorBottomHem);
+
     // Interior molded door card + armrest + power window switches + inner latch + speaker grille
-    const card = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.58, 0.82)), dashCharcoalMat);
-    card.position.set(-side * 0.038, 0.03, -0.44);
+    const card = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.042, 0.58, 0.84, 0.02, 0.006)),
+      dashCharcoalMat,
+    );
+    card.position.set(-side * 0.042, 0.03, -0.45);
     pivot.add(card);
 
-    const armrest = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.05, 0.42)), bolsterClothMat);
-    armrest.position.set(-side * 0.064, -0.01, -0.46);
+    const armrest = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.062, 0.052, 0.42, 0.016, 0.006)),
+      bolsterClothMat,
+    );
+    armrest.position.set(-side * 0.066, -0.01, -0.46);
     pivot.add(armrest);
 
     const switchPod = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.034, 0.014, 0.14)), glossBlackMat);
@@ -1269,13 +1466,13 @@ export function buildAccent2020Model(
     speakerGrille.position.set(-side * 0.058, -0.15, -0.22);
     pivot.add(speakerGrille);
 
-    // Sculpted ergonomic pull-type exterior door handle + dark finger cup shadow
+    // Sculpted ergonomic pull-type exterior door handle + concave dark finger cup + key escutcheon
     const handleCup = new THREE.Mesh(sharedHandleCupGeo, matteTrimMat);
-    handleCup.position.set(side * 0.025, 0.235, -0.71);
+    handleCup.position.set(side * 0.022, 0.235, -0.71);
     pivot.add(handleCup);
 
     const handle = new THREE.Mesh(sharedHandleGeo, paintMat);
-    handle.position.set(side * 0.044, 0.238, -0.71);
+    handle.position.set(side * 0.043, 0.238, -0.71);
     pivot.add(handle);
 
     // Exact-fit curved front door window pane from the shared greenhouse surface!
@@ -1399,7 +1596,8 @@ export function buildAccent2020Model(
   const { steeringWheelPivot } = cabinHandle;
 
   // =========================================================================
-  // 9. FOUR PHOTOREALISTIC 15-INCH 2020 SE WHEELS (185/65R15 + CONCAVE 5-TWIN-SPOKE COVERS)
+  // 9. AUTHENTIC 2020 SE RUNNING GEAR: FRONT VENTED DISCS + MACPHERSON STRUTS,
+  //    REAR FINNED CAST-IRON DRUM BRAKES + TORSION TWIST-BEAM AXLE + EXHAUST
   // =========================================================================
   const sharedTireGeo = trackGeo(createRadialTireGeometry());
   const sharedSidewallDiscGeo = trackGeo(
@@ -1415,8 +1613,15 @@ export function buildAccent2020Model(
   );
   sharedSteelRimGeo.rotateZ(Math.PI / 2);
 
-  const sharedRotorGeo = trackGeo(new THREE.CylinderGeometry(0.142, 0.142, 0.022, 32));
+  // Front vented cast-iron rotor (10.1" / 256mm) + Rear authentic cast-iron drum brake (203mm)!
+  const sharedRotorGeo = trackGeo(new THREE.CylinderGeometry(0.132, 0.132, 0.024, 32));
   sharedRotorGeo.rotateZ(Math.PI / 2);
+  const sharedRearDrumGeo = trackGeo(new THREE.CylinderGeometry(0.112, 0.116, 0.058, 28));
+  sharedRearDrumGeo.rotateZ(Math.PI / 2);
+  const sharedDrumBackingGeo = trackGeo(new THREE.CylinderGeometry(0.118, 0.118, 0.012, 24));
+  sharedDrumBackingGeo.rotateZ(Math.PI / 2);
+  const sharedCaliperBodyGeo = trackGeo(createBeveledBoxGeometry(0.062, 0.112, 0.072, 0.014, 0.008));
+  const sharedCaliperBridgeGeo = trackGeo(createBeveledBoxGeometry(0.046, 0.048, 0.088, 0.008, 0.005));
 
   const sharedOuterLipGeo = trackGeo(new THREE.TorusGeometry(0.188, 0.014, 14, 48));
   sharedOuterLipGeo.rotateY(Math.PI / 2);
@@ -1426,8 +1631,196 @@ export function buildAccent2020Model(
   const sharedLugGeo = trackGeo(new THREE.CylinderGeometry(0.0085, 0.0085, 0.014, 10));
   sharedLugGeo.rotateZ(Math.PI / 2);
 
+  const castDrumMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b4048,
+      bumpMap: textures.castAlumBump,
+      bumpScale: 0.008,
+      metalness: 0.72,
+      roughness: 0.56,
+    }),
+  );
+  const springCoilMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1a1e24,
+      metalness: 0.42,
+      roughness: 0.36,
+    }),
+  );
+  const exhaustSteelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x8e96a0,
+      bumpMap: textures.brushedMetalBump,
+      bumpScale: 0.004,
+      metalness: 0.78,
+      roughness: 0.44,
+    }),
+  );
+
+  // Full Front MacPherson Strut + Coil Spring + Lower A-Arm + CV Half-Shaft + Rear Torsion Beam + Exhaust!
+  const suspensionGroup = new THREE.Group();
+  suspensionGroup.name = 'AccentChassisSuspensionAndExhaust';
+  root.add(suspensionGroup);
+
+  const frontCoilSpringGeo = trackGeo(createHelicalSpringGeometry(0.056, 0.25, 6, 0.0075, 48, 6));
+  const rearCoilSpringGeo = trackGeo(createHelicalSpringGeometry(0.048, 0.21, 5.5, 0.007, 42, 6));
+
+  for (const side of [-1, 1] as const) {
+    // Front MacPherson strut damper tube + helical coil spring + top mount + lower A-arm + CV axle
+    const strutPivot = new THREE.Group();
+    strutPivot.position.set(side * 0.57, 0.34, ACCENT_DIMENSIONS.frontAxleZ);
+    strutPivot.rotation.z = side * 0.14;
+    suspensionGroup.add(strutPivot);
+
+    const strutTube = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.024, 0.026, 0.42, 14)),
+      glossBlackMat,
+    );
+    strutTube.position.y = 0.18;
+    strutPivot.add(strutTube);
+
+    const chromePistonRod = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.26, 12)),
+      chromeMat,
+    );
+    chromePistonRod.position.y = 0.36;
+    strutPivot.add(chromePistonRod);
+
+    const frontSpring = new THREE.Mesh(frontCoilSpringGeo, springCoilMat);
+    frontSpring.position.y = 0.22;
+    strutPivot.add(frontSpring);
+
+    const springPerch = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.068, 0.045, 0.018, 16)),
+      darkSteelMat,
+    );
+    springPerch.position.y = 0.22;
+    strutPivot.add(springPerch);
+
+    // Lower forged L/A-arm control arm connecting subframe to front hub knuckle
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.31, 0.24, ACCENT_DIMENSIONS.frontAxleZ + 0.06),
+      new THREE.Vector3(side * 0.62, 0.245, ACCENT_DIMENSIONS.frontAxleZ),
+      new THREE.Vector3(side * 0.32, 0.24, ACCENT_DIMENSIONS.frontAxleZ - 0.18),
+    ]);
+    const lowerArm = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(armCurve, 14, 0.017, 8, false)),
+      darkSteelMat,
+    );
+    suspensionGroup.add(lowerArm);
+
+    // Front FWD CV half-shaft + outer/inner ribbed rubber CV boots
+    const cvShaft = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 12)),
+      darkSteelMat,
+    );
+    cvShaft.rotation.z = Math.PI / 2;
+    cvShaft.position.set(side * 0.44, 0.32, ACCENT_DIMENSIONS.frontAxleZ + 0.02);
+    suspensionGroup.add(cvShaft);
+
+    for (const bx of [0.26, 0.60]) {
+      const cvBoot = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.022, 0.044, 0.085, 14)),
+        matteTrimMat,
+      );
+      cvBoot.rotation.z = (side * Math.PI) / 2;
+      cvBoot.position.set(side * bx, 0.32, ACCENT_DIMENSIONS.frontAxleZ + 0.02);
+      suspensionGroup.add(cvBoot);
+    }
+
+    // Rear trailing arm + helical coil spring + telescopic shock absorber
+    const trailingArm = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.046, 0.056, 0.42, 0.01, 0.005)),
+      darkSteelMat,
+    );
+    trailingArm.position.set(side * 0.59, 0.29, ACCENT_DIMENSIONS.rearAxleZ + 0.16);
+    suspensionGroup.add(trailingArm);
+
+    const rearSpring = new THREE.Mesh(rearCoilSpringGeo, springCoilMat);
+    rearSpring.position.set(side * 0.55, 0.29, ACCENT_DIMENSIONS.rearAxleZ + 0.05);
+    suspensionGroup.add(rearSpring);
+
+    const rearShock = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 12)),
+      glossBlackMat,
+    );
+    rearShock.position.set(side * 0.59, 0.42, ACCENT_DIMENSIONS.rearAxleZ - 0.07);
+    rearShock.rotation.x = 0.14;
+    suspensionGroup.add(rearShock);
+  }
+
+  // Front sway bar + Rear coupled torsion twist-beam axle (authentic 2020 Hyundai Accent HC architecture!)
+  const frontSubframe = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.68, 0.042, 0.48, 0.03, 0.006)),
+    darkSteelMat,
+  );
+  frontSubframe.position.set(0, 0.23, ACCENT_DIMENSIONS.frontAxleZ - 0.04);
+  suspensionGroup.add(frontSubframe);
+
+  const rearTorsionBeam = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.18, 0.052, 0.068, 0.014, 0.006)),
+    darkSteelMat,
+  );
+  rearTorsionBeam.position.set(0, 0.29, ACCENT_DIMENSIONS.rearAxleZ + 0.22);
+  suspensionGroup.add(rearTorsionBeam);
+
+  // Full Underbody Exhaust System (Downpipe -> Catalytic Converter -> Resonator -> Rear Muffler -> Tailpipe)
+  const exhaustPath = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.02, 0.24, 1.18),
+    new THREE.Vector3(0.04, 0.19, 0.58),
+    new THREE.Vector3(0.04, 0.185, -0.35),
+    new THREE.Vector3(0.18, 0.22, -1.08),
+    new THREE.Vector3(0.32, 0.24, -1.55),
+    new THREE.Vector3(0.36, 0.23, -2.06),
+  ]);
+  const underbodyExhaustPipe = new THREE.Mesh(
+    trackGeo(new THREE.TubeGeometry(exhaustPath, 32, 0.022, 10, false)),
+    exhaustSteelMat,
+  );
+  suspensionGroup.add(underbodyExhaustPipe);
+
+  const catConverter = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.34, 16)).rotateX(Math.PI / 2),
+    exhaustSteelMat,
+  );
+  catConverter.position.set(0.04, 0.19, 0.45);
+  suspensionGroup.add(catConverter);
+
+  const midResonator = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.38, 16)).rotateX(Math.PI / 2),
+    exhaustSteelMat,
+  );
+  midResonator.position.set(0.04, 0.19, -0.38);
+  suspensionGroup.add(midResonator);
+
+  const rearMuffler = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.24, 0.125, 0.42, 0.036, 0.012)),
+    exhaustSteelMat,
+  );
+  rearMuffler.position.set(0.32, 0.24, -1.68);
+  suspensionGroup.add(rearMuffler);
+
+  const tailpipeTip = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.028, 0.025, 0.12, 16)).rotateX(Math.PI / 2),
+    chromeMat,
+  );
+  tailpipeTip.position.set(0.36, 0.225, -2.08);
+  suspensionGroup.add(tailpipeTip);
+
   const frontSteerPivots: THREE.Group[] = [];
   const wheelSpinGroups: THREE.Group[] = [];
+  const wheelShadowMeshes: THREE.Mesh[] = [];
+  const wheelShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: textures.wheelShadowDisc,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    }),
+  );
+  const sharedWheelShadowGeo = trackGeo(new THREE.PlaneGeometry(0.46, 0.72));
+  sharedWheelShadowGeo.rotateX(-Math.PI / 2);
+
   const wheelKnuckles: Array<{
     group: THREE.Group;
     baseX: number;
@@ -1457,13 +1850,36 @@ export function buildAccent2020Model(
       isFront: wc.isFront,
     });
 
+    // Dynamic per-wheel tire contact shadow patch on showroom floor
+    const wShadow = new THREE.Mesh(sharedWheelShadowGeo, wheelShadowMat);
+    wShadow.position.set(wc.x, 0.004, wc.z);
+    wShadow.raycast = () => {};
+    root.add(wShadow);
+    wheelShadowMeshes.push(wShadow);
+
     if (wc.isFront) {
       frontSteerPivots.push(knuckle);
+      // Sculpted multi-part front floating brake caliper (piston body + pad bridge + bleed nipple)
+      const caliperGroup = new THREE.Group();
+      caliperGroup.position.set(-wc.side * 0.018, 0.015, -0.098);
+      const calBody = new THREE.Mesh(sharedCaliperBodyGeo, caliperMat);
+      caliperGroup.add(calBody);
+      const calBridge = new THREE.Mesh(sharedCaliperBridgeGeo, darkSteelMat);
+      calBridge.position.set(wc.side * 0.018, 0, 0);
+      caliperGroup.add(calBridge);
+      const bleedNipple = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.005, 0.005, 0.018, 8)),
+        chromeMat,
+      );
+      bleedNipple.position.set(-wc.side * 0.015, 0.062, -0.01);
+      caliperGroup.add(bleedNipple);
+      knuckle.add(caliperGroup);
+    } else {
+      // Authentic 2020 Hyundai Accent SE Rear Drum Brake Backing Plate (NO rear disc calipers!)
+      const backingPlate = new THREE.Mesh(sharedDrumBackingGeo, darkSteelMat);
+      backingPlate.position.x = -wc.side * 0.022;
+      knuckle.add(backingPlate);
     }
-
-    const caliper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.105, 0.068)), caliperMat);
-    caliper.position.set(-wc.side * 0.012, 0.02, wc.isFront ? -0.105 : 0.105);
-    knuckle.add(caliper);
 
     const spinGroup = new THREE.Group();
     knuckle.add(spinGroup);
@@ -1485,10 +1901,17 @@ export function buildAccent2020Model(
     const steelRim = new THREE.Mesh(sharedSteelRimGeo, darkSteelMat);
     spinGroup.add(steelRim);
 
-    // Brushed radial brake disc rotor visible behind spokes
-    const rotor = new THREE.Mesh(sharedRotorGeo, rotorMat);
-    rotor.position.x = wc.side * 0.016;
-    spinGroup.add(rotor);
+    if (wc.isFront) {
+      // Front brushed vented cast-iron brake disc rotor visible behind spokes
+      const rotor = new THREE.Mesh(sharedRotorGeo, rotorMat);
+      rotor.position.x = wc.side * 0.014;
+      spinGroup.add(rotor);
+    } else {
+      // Rear authentic finned cast-iron drum brake housing (2020 Hyundai Accent SE spec!)
+      const rearDrum = new THREE.Mesh(sharedRearDrumGeo, castDrumMat);
+      rearDrum.position.x = wc.side * 0.004;
+      spinGroup.add(rearDrum);
+    }
 
     // Sculpted concave 2020 Hyundai Accent SE 15-inch 5-twin-spoke silver wheel cover
     const coverOuterX = wc.side * (ACCENT_DIMENSIONS.tireWidth * 0.43);
@@ -1603,7 +2026,12 @@ export function buildAccent2020Model(
     paintMat.metalness = finish.metalness;
     paintMat.roughness = finish.roughness;
     paintMat.clearcoat = finish.clearcoat;
-    paintMat.clearcoatRoughness = finish.clearcoatRoughness;
+    paintMat.clearcoatRoughness = Math.max(0.035, finish.clearcoatRoughness);
+    const flakeScale = 0.02 + finish.flakeIntensity * 0.065;
+    paintMat.normalScale.set(flakeScale, flakeScale);
+    proceduralXrayMat.uniforms.uBaseColor.value
+      .set(finish.hex)
+      .lerp(new THREE.Color(0xaed4f4), 0.48);
   };
 
   const applyInterior = (finish: InteriorFinish) => {
@@ -1767,7 +2195,7 @@ export function buildAccent2020Model(
     );
     trunkPivot.rotation.x = trunkAngle + starkExplodeVal * 0.22;
 
-    // All 4 Wheel & Brake Assemblies slide outward laterally in Stark Explode!
+    // All 4 Wheel & Brake Assemblies slide outward laterally in Stark Explode + dynamic tire shadows track!
     for (let i = 0; i < wheelKnuckles.length; i++) {
       const wk = wheelKnuckles[i];
       wk.group.position.set(
@@ -1775,6 +2203,15 @@ export function buildAccent2020Model(
         wk.baseY + starkExplodeVal * 0.06 + Math.sin(elapsed * 1.7 + i * 0.85) * hoverAmp,
         wk.baseZ + (wk.isFront ? 1 : -1) * starkExplodeVal * 0.12,
       );
+      const ws = wheelShadowMeshes[i];
+      if (ws) {
+        ws.position.x = wk.group.position.x;
+        ws.position.z = wk.group.position.z;
+        ws.rotation.y = wk.isFront ? steerRad : 0;
+        const heightFade = Math.max(0.25, 1 - starkExplodeVal * 0.55);
+        ws.scale.setScalar(1 + starkExplodeVal * 0.16);
+        wheelShadowMat.opacity = 0.78 * heightFade;
+      }
     }
 
     for (const pivot of frontSteerPivots) {
@@ -1911,6 +2348,16 @@ export function buildAccent2020Model(
     for (const spot of headlampSpots) {
       spot.intensity = lightsActive && spotLightsEnabled ? 2.2 : 0;
     }
+    const showGlowSprites = starkExplodeVal < 0.08 && state.bodyXray < 0.2;
+    for (const s of headGlowSprites) {
+      s.visible = lightsActive && showGlowSprites;
+    }
+    for (const s of tailGlowSprites) {
+      s.visible = lightsActive && showGlowSprites;
+    }
+
+    // Apply Fresnel X-Ray cutaway to procedural exterior painted panels when bodyXray > 0.02
+    syncProceduralXray(state.bodyXray, state.hologramMode);
 
     if (state.hazardsOn) {
       const blinkOn = Math.floor(elapsed * 2.2) % 2 === 0;
@@ -2037,6 +2484,131 @@ export function buildAccent2020Model(
     }
   });
 
+  // Track painted exterior meshes so procedural bodyXray swaps cleanly to Fresnel shader
+  const paintedExteriorMeshes: THREE.Mesh[] = [];
+  const exteriorClipMaterials = new Set<THREE.Material>([
+    paintMat,
+    proceduralXrayMat,
+    glossBlackMat,
+    matteTrimMat,
+    glassMat,
+    chromeMat,
+    headlampLensMat,
+    tailRedLensMat,
+    grilleMeshMat,
+  ]);
+  root.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (m.isMesh && m.material === paintMat) {
+      paintedExteriorMeshes.push(m);
+    }
+  });
+
+  let xrayActiveOnProcedural = false;
+  const syncProceduralXray = (bodyXray: number, hologramOn: boolean) => {
+    if (isolatedPartId !== null) return;
+    const shouldXray = !hologramOn && bodyXray > 0.02;
+    if (shouldXray !== xrayActiveOnProcedural) {
+      xrayActiveOnProcedural = shouldXray;
+      for (const m of paintedExteriorMeshes) {
+        m.material = shouldXray ? proceduralXrayMat : paintMat;
+      }
+    }
+    if (shouldXray) {
+      proceduralXrayMat.uniforms.uStrength.value = 1.0 - Math.min(1, bodyXray) * 0.42;
+    }
+  };
+
+  // Live 3D Section-Cut Clipping Plane across exterior body panels (leaves engine bay & mechanicals unclipped!)
+  const setClippingPlanes = (planes: THREE.Plane[]) => {
+    const activePlanes = planes.length > 0 ? planes : null;
+    for (const mat of exteriorClipMaterials) {
+      mat.clippingPlanes = activePlanes;
+    }
+  };
+
+  // Index interactive meshes by InteractivePartId for fast highlight pulse, isolate/ghost, and camera focus
+  const meshesByPartId = new Map<InteractivePartId, THREE.Mesh[]>();
+  const allInteractiveSet = new Set<THREE.Mesh>();
+  for (const obj of [...interactiveMeshes, ...engineInteractiveMeshes]) {
+    const mesh = obj as THREE.Mesh;
+    const pid = mesh.userData?.partId as InteractivePartId | undefined;
+    if (mesh.isMesh && pid) {
+      allInteractiveSet.add(mesh);
+      let list = meshesByPartId.get(pid);
+      if (!list) {
+        list = [];
+        meshesByPartId.set(pid, list);
+      }
+      if (!list.includes(mesh)) {
+        list.push(mesh);
+      }
+    }
+  }
+
+  let highlightedPartId: InteractivePartId | null = null;
+  const setSelectedPart = (partId: InteractivePartId | null, elapsedSec: number) => {
+    if (highlightedPartId && highlightedPartId !== partId) {
+      const prevMeshes = meshesByPartId.get(highlightedPartId) ?? [];
+      for (const mesh of prevMeshes) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) setMaterialHighlightPulse(mat, 0);
+      }
+    }
+    highlightedPartId = partId;
+    if (partId) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.5);
+      const nextMeshes = meshesByPartId.get(partId) ?? [];
+      for (const mesh of nextMeshes) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) setMaterialHighlightPulse(mat, pulse);
+      }
+    }
+  };
+
+  // Isolate / Ghost Rest for built-in Accent parts (ghosts non-selected interactive sub-parts so inspected component pops)
+  let isolatedPartId: InteractivePartId | null = null;
+  const originalMatBeforeGhost = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  const setIsolatedPart = (partId: InteractivePartId | null) => {
+    if (isolatedPartId === partId) return;
+    // Restore previous ghosted meshes first
+    for (const [mesh, orig] of originalMatBeforeGhost.entries()) {
+      mesh.material = orig;
+    }
+    originalMatBeforeGhost.clear();
+    isolatedPartId = partId;
+    if (!partId) return;
+
+    const targetMeshes = new Set(meshesByPartId.get(partId) ?? []);
+    for (const mesh of allInteractiveSet) {
+      if (!targetMeshes.has(mesh)) {
+        originalMatBeforeGhost.set(mesh, mesh.material);
+        mesh.material = proceduralXrayMat;
+      }
+    }
+    // Also ghost exterior painted body panels when isolating an internal/mechanical part
+    for (const mesh of paintedExteriorMeshes) {
+      if (!targetMeshes.has(mesh) && !originalMatBeforeGhost.has(mesh)) {
+        originalMatBeforeGhost.set(mesh, mesh.material);
+        mesh.material = proceduralXrayMat;
+      }
+    }
+    proceduralXrayMat.uniforms.uStrength.value = 0.52;
+  };
+
+  const getPartWorldBounds = (partId: InteractivePartId) => {
+    const meshes = meshesByPartId.get(partId);
+    if (!meshes || meshes.length === 0) return null;
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const m of meshes) {
+      if (m.visible) box.expandByObject(m);
+    }
+    if (box.isEmpty()) return null;
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    return { center: sphere.center.clone(), radius: Math.max(sphere.radius, 0.16) };
+  };
+
   const setEngineOnlyMode = (engineOnly: boolean) => {
     for (const child of root.children) {
       if (child === engineBayHandle.group) {
@@ -2057,6 +2629,10 @@ export function buildAccent2020Model(
     interactiveMeshes,
     engineInteractiveMeshes,
     setEngineOnlyMode,
+    setClippingPlanes,
+    setSelectedPart,
+    setIsolatedPart,
+    getPartWorldBounds,
     applyPaint,
     applyInterior,
     applyQuality,

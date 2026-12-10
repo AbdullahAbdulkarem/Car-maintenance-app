@@ -10,6 +10,7 @@ import {
   matchCustomMeshToAccentPart,
 } from '../domain/customModelLogic';
 import { dampValue } from '../domain/studioLogic';
+import { createFresnelXrayMaterial, setMaterialHighlightPulse } from './cadHelpers';
 import { CarTextureBundle } from './carTextures';
 
 export type CustomGlbSource = File | { url: string; fileName: string; isBundledCar?: boolean };
@@ -20,8 +21,8 @@ interface ExplodablePartRecord {
   isWheelOrTire: boolean;
   restLocalPos: THREE.Vector3;
   explodeLocalDelta: THREE.Vector3;
+  explodeWorldDelta: THREE.Vector3;
   originalMaterials: THREE.Material | THREE.Material[];
-  worldAnchorOffset: THREE.Vector3;
   baseWorldPos: THREE.Vector3;
 }
 
@@ -31,7 +32,9 @@ export interface CustomGlbHandle {
   summary: CustomModelSummary;
   interactiveMeshes: THREE.Object3D[];
   applyPaint: (finish: ExteriorFinish) => void;
-  applyLights: (headlightsOn: boolean) => void;
+  applyLights: (headlightsOn: boolean, hazardsOn?: boolean, elapsedSec?: number) => void;
+  setClippingPlanes: (planes: THREE.Plane[]) => void;
+  setSelectedPart: (meshKey: string | null, elapsedSec: number) => void;
   update: (
     explodeTarget: number,
     hologramMode: boolean,
@@ -48,14 +51,15 @@ const _tmpBox = new THREE.Box3();
 const _tmpSize = new THREE.Vector3();
 const _tmpCenter = new THREE.Vector3();
 const _tmpLocalDelta = new THREE.Vector3();
-const _tmpWorldPos = new THREE.Vector3();
 const _tmpParentInv = new THREE.Matrix4();
+const _tmpColor = new THREE.Color();
 
 /**
  * Loads any real .glb or .gltf 3D car/engine model (either a local File or a bundled static URL),
- * normalizes its scale & floor contact, splits every mesh into an individually clickable &
- * Stark-explodable component, wires live factory paint & lighting overrides, and maps matching
- * mesh names automatically onto the 2020 Hyundai Accent SE OEM cost dossier.
+ * normalizes its scale & floor contact, upgrades automotive paint materials to true 2-layer
+ * MeshPhysicalMaterial clearcoat + metallic micro-flake normal maps, wires live headlights/hazards,
+ * architectural Fresnel X-Ray cutaway, live 3D section-cut clipping planes, accurate explode tethers,
+ * and 3D mesh selection highlight pulses.
  */
 export async function loadCustomGlbModel(
   source: CustomGlbSource,
@@ -123,13 +127,30 @@ export async function loadCustomGlbModel(
   const parts: ExplodablePartRecord[] = [];
   const partInfos: CustomPartInfo[] = [];
   const interactiveMeshes: THREE.Object3D[] = [];
-  const paintMaterials = new Set<THREE.MeshStandardMaterial>();
+  const paintMaterials = new Set<THREE.MeshPhysicalMaterial>();
   const headlightMaterials = new Set<THREE.MeshStandardMaterial>();
   const taillightMaterials = new Set<THREE.MeshStandardMaterial>();
+  const hazardMaterials = new Set<THREE.MeshStandardMaterial>();
+  const allOriginalMaterials = new Set<THREE.Material>();
+  const upgradedMatMap = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
+  const sharedTextureSet = new Set<THREE.Texture | null | undefined>(
+    studioTextures
+      ? [
+          studioTextures.clothBump,
+          studioTextures.castAlumBump,
+          studioTextures.brushedMetalBump,
+          studioTextures.radiatorCore,
+          studioTextures.tireBump,
+          studioTextures.paintFlakeNormal,
+          studioTextures.lightGlowSprite,
+        ]
+      : [],
+  );
+
   let totalTriangles = 0;
   let matchedPartsCount = 0;
 
-  // Architectural hologram blueprint wireframe material
+  // Architectural hologram blueprint wireframe material (supports clipping planes)
   const holoMat = new THREE.MeshBasicMaterial({
     color: 0x93c5fd,
     wireframe: true,
@@ -137,18 +158,8 @@ export async function loadCustomGlbModel(
     opacity: 0.36,
   });
 
-  // Smooth continuous architectural X-Ray body shell material (peels back to expose real PBR engine & cabin)
-  const xrayBodyMat = new THREE.MeshPhysicalMaterial({
-    color: 0xb8c4d4,
-    metalness: 0.18,
-    roughness: 0.22,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
-    transparent: true,
-    opacity: 0.16,
-    depthWrite: false,
-    side: THREE.FrontSide,
-  });
+  // True architectural Fresnel edge-rim cutaway shader (optically clear center, crisp rim silhouette)
+  const xrayBodyMat = createFresnelXrayMaterial(0x88b4dc, 0xe2f3ff);
 
   // Grounded translucent wheel/tire material during X-Ray cutaway so stance remains unmistakable
   const xrayWheelMat = new THREE.MeshStandardMaterial({
@@ -156,7 +167,7 @@ export async function loadCustomGlbModel(
     metalness: 0.35,
     roughness: 0.52,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.52,
     depthWrite: false,
   });
 
@@ -205,56 +216,104 @@ export async function loadCustomGlbModel(
       (_tmpLocalDelta.z * worldLen) / safeScaleZ,
     );
 
+    // Upgrade GLB carpaint StandardMaterial -> true 2-layer MeshPhysicalMaterial clearcoat + metallic micro-flake
+    const upgradeMaterial = (m: THREE.Material): THREE.Material => {
+      if (!(m instanceof THREE.MeshStandardMaterial)) {
+        allOriginalMaterials.add(m);
+        return m;
+      }
+
+      const mLower = `${m.name || ''} ${rawName}`.toLowerCase();
+      const isCarPaint = /carpaint_mainbody|carpaint_highlights|mainbody/.test(mLower);
+
+      if (isCarPaint) {
+        let phys = upgradedMatMap.get(m);
+        if (!phys) {
+          phys = new THREE.MeshPhysicalMaterial({
+            name: m.name,
+            color: m.color.clone(),
+            map: m.map,
+            metalness: 0.35,
+            roughness: 0.18,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.045,
+            ior: 1.52,
+            reflectivity: 0.95,
+            envMapIntensity: 1.55,
+            side: m.side,
+          });
+          if (studioTextures?.paintFlakeNormal && mesh.geometry.attributes.uv) {
+            phys.normalMap = studioTextures.paintFlakeNormal;
+            phys.normalScale = new THREE.Vector2(0.055, 0.055);
+          }
+          upgradedMatMap.set(m, phys);
+          m.dispose();
+        }
+        paintMaterials.add(phys);
+        allOriginalMaterials.add(phys);
+        return phys;
+      }
+
+      // Non-paint materials: enhance PBR reflections and register lights/hazards
+      if (/chrome|mirror/.test(mLower)) {
+        m.envMapIntensity = 1.65;
+        m.metalness = Math.max(m.metalness, 0.94);
+        m.roughness = Math.min(m.roughness, 0.1);
+      } else if (/glass/.test(mLower)) {
+        m.envMapIntensity = 1.45;
+      } else {
+        m.envMapIntensity = Math.max(0.9, Math.min(1.25, m.envMapIntensity || 1.05));
+      }
+
+      if (/headlight_reflector|fog_on|lamp_glow/.test(mLower)) {
+        headlightMaterials.add(m);
+      } else if (/redglass/.test(mLower)) {
+        taillightMaterials.add(m);
+      } else if (/orange_bulb|indicator|turn_signal|blinker/.test(mLower)) {
+        hazardMaterials.add(m);
+      }
+
+      if (studioTextures && !m.bumpMap && !m.normalMap && mesh.geometry.attributes.uv) {
+        if (/seat_fabric|gear_cloth|fabric|cloth/.test(mLower)) {
+          m.bumpMap = studioTextures.clothBump;
+          m.bumpScale = 0.008;
+        } else if (/dashboard|leather|plastic|steering|interior/.test(mLower)) {
+          m.bumpMap = studioTextures.castAlumBump;
+          m.bumpScale = 0.0045;
+        } else if (/brakedisk|brake|disc|rotor/.test(mLower)) {
+          m.bumpMap = studioTextures.brushedMetalBump;
+          m.bumpScale = 0.006;
+          m.metalness = Math.max(m.metalness, 0.86);
+          m.roughness = Math.min(m.roughness, 0.28);
+        } else if (/condenser|radiator/.test(mLower)) {
+          m.bumpMap = studioTextures.radiatorCore;
+          m.bumpScale = 0.01;
+        } else if (/tyre|tire|rubber/.test(mLower)) {
+          m.bumpMap = studioTextures.tireBump;
+          m.bumpScale = 0.008;
+        } else if (/rim|alloy|chrome|metal/.test(mLower) && !/glass|paint/.test(mLower)) {
+          m.bumpMap = studioTextures.brushedMetalBump;
+          m.bumpScale = 0.003;
+        }
+        if (m.bumpMap) {
+          m.needsUpdate = true;
+        }
+      }
+
+      allOriginalMaterials.add(m);
+      return m;
+    };
+
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(upgradeMaterial);
+    } else if (mesh.material) {
+      mesh.material = upgradeMaterial(mesh.material);
+    }
+
     const primaryMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     const materialName =
       (primaryMat && primaryMat.name) ||
       (primaryMat ? primaryMat.type.replace('Material', '') : 'Standard');
-
-    // Enhance metallic PBR environment response, enrich untextured internal GLB parts, and register live paint/light materials
-    const matsList = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of matsList) {
-      if (m && 'envMapIntensity' in m) {
-        const std = m as THREE.MeshStandardMaterial;
-        std.envMapIntensity = Math.min(0.95, Math.max(0.75, std.envMapIntensity || 0.88));
-        const mLower = `${std.name || ''} ${rawName}`.toLowerCase();
-        if (/carpaint_mainbody|carpaint_highlights|mainbody/.test(mLower)) {
-          paintMaterials.add(std);
-        } else if (/headlight_reflector|fog_on|lamp_glow/.test(mLower)) {
-          headlightMaterials.add(std);
-        } else if (/redglass/.test(mLower)) {
-          taillightMaterials.add(std);
-        }
-
-        // Enrich untextured internal/mechanical GLB parts with subtle procedural PBR micro-grain
-        // (uses core bundle maps so the 49 deep engine-teardown textures stay lazy-baked until needed!)
-        if (studioTextures && !std.bumpMap && !std.normalMap && mesh.geometry.attributes.uv) {
-          if (/seat_fabric|gear_cloth|fabric|cloth/.test(mLower)) {
-            std.bumpMap = studioTextures.clothBump;
-            std.bumpScale = 0.008;
-          } else if (/dashboard|leather|plastic|steering|interior/.test(mLower)) {
-            std.bumpMap = studioTextures.castAlumBump;
-            std.bumpScale = 0.0045;
-          } else if (/brakedisk|brake|disc|rotor/.test(mLower)) {
-            std.bumpMap = studioTextures.brushedMetalBump;
-            std.bumpScale = 0.006;
-            std.metalness = Math.max(std.metalness, 0.84);
-            std.roughness = Math.min(std.roughness, 0.3);
-          } else if (/condenser|radiator/.test(mLower)) {
-            std.bumpMap = studioTextures.radiatorCore;
-            std.bumpScale = 0.01;
-          } else if (/tyre|tire|rubber/.test(mLower)) {
-            std.bumpMap = studioTextures.tireBump;
-            std.bumpScale = 0.008;
-          } else if (/rim|alloy|chrome|metal/.test(mLower) && !/glass|paint/.test(mLower)) {
-            std.bumpMap = studioTextures.brushedMetalBump;
-            std.bumpScale = 0.003;
-          }
-          if (std.bumpMap) {
-            std.needsUpdate = true;
-          }
-        }
-      }
-    }
 
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -291,13 +350,56 @@ export async function loadCustomGlbModel(
       isWheelOrTire,
       restLocalPos: mesh.position.clone(),
       explodeLocalDelta,
+      explodeWorldDelta: new THREE.Vector3(worldDelta.x, worldDelta.y, worldDelta.z),
       originalMaterials: mesh.material,
-      worldAnchorOffset: _tmpCenter.clone().sub(normCenter),
       baseWorldPos: _tmpCenter.clone(),
     });
   });
 
-  // 3. Subtle architectural tether lines connecting exploded custom parts back to core
+  // 2b. Lightweight additive headlight & taillight glow sprites (shine even on Fast mobile tier without Bloom)
+  const glowSpritesGroup = new THREE.Group();
+  const headlightGlowSprites: THREE.Sprite[] = [];
+  const taillightGlowSprites: THREE.Sprite[] = [];
+  const spriteMaterials: THREE.SpriteMaterial[] = [];
+
+  if (isBundledCar && studioTextures?.lightGlowSprite) {
+    const headSpriteMat = new THREE.SpriteMaterial({
+      map: studioTextures.lightGlowSprite,
+      color: 0xf4f8ff,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tailSpriteMat = new THREE.SpriteMaterial({
+      map: studioTextures.lightGlowSprite,
+      color: 0xff2a2a,
+      transparent: true,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    spriteMaterials.push(headSpriteMat, tailSpriteMat);
+
+    for (const side of [-1, 1]) {
+      const hl = new THREE.Sprite(headSpriteMat);
+      hl.position.set(side * 0.63, 0.71, 1.98);
+      hl.scale.set(0.62, 0.42, 1);
+      hl.raycast = () => {};
+      glowSpritesGroup.add(hl);
+      headlightGlowSprites.push(hl);
+
+      const tl = new THREE.Sprite(tailSpriteMat);
+      tl.position.set(side * 0.64, 0.89, -2.02);
+      tl.scale.set(0.54, 0.34, 1);
+      tl.raycast = () => {};
+      glowSpritesGroup.add(tl);
+      taillightGlowSprites.push(tl);
+    }
+    root.add(glowSpritesGroup);
+  }
+
+  // 3. Accurate architectural tether lines connecting each exploded part from its exact rest center to its live exploded center
   const tetherCap = Math.min(parts.length, 160);
   const tetherPositions = new Float32Array(tetherCap * 6);
   const tetherGeo = new THREE.BufferGeometry();
@@ -305,7 +407,7 @@ export async function loadCustomGlbModel(
   const tetherMat = new THREE.LineBasicMaterial({
     color: 0x94a3b8,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.28,
   });
   const tethers = new THREE.LineSegments(tetherGeo, tetherMat);
   tethers.visible = false;
@@ -316,26 +418,79 @@ export async function loadCustomGlbModel(
   let currentXray = 0;
   let activeVisualMode: 'normal' | 'holo' | 'xray' = 'normal';
   let isolatedKey: string | null = null;
+  let activeHighlightedKey: string | null = null;
 
   const applyPaint = (finish: ExteriorFinish) => {
-    xrayBodyMat.color.set(finish.hex).lerp(new THREE.Color(0xcbd5e1), 0.55);
+    _tmpColor.set(finish.hex).lerp(new THREE.Color(0xaed4f4), 0.48);
+    xrayBodyMat.uniforms.uBaseColor.value.copy(_tmpColor);
     for (const mat of paintMaterials) {
       mat.color.set(finish.hex);
-      mat.metalness = Math.min(0.62, finish.metalness * 0.8);
-      mat.roughness = Math.max(0.16, finish.roughness + 0.03);
-      mat.envMapIntensity = 1.05;
+      mat.metalness = finish.metalness;
+      mat.roughness = finish.roughness;
+      mat.clearcoat = finish.clearcoat;
+      mat.clearcoatRoughness = Math.max(0.035, finish.clearcoatRoughness);
+      if (mat.normalMap) {
+        const flakeScale = 0.02 + finish.flakeIntensity * 0.065;
+        mat.normalScale.set(flakeScale, flakeScale);
+      }
+      mat.envMapIntensity = 1.55;
       mat.needsUpdate = true;
     }
   };
 
-  const applyLights = (headlightsOn: boolean) => {
+  const applyLights = (headlightsOn: boolean, hazardsOn = false, elapsedSec = 0) => {
     for (const mat of headlightMaterials) {
       mat.emissive.set(headlightsOn ? 0xf2f8ff : 0x000000);
-      mat.emissiveIntensity = headlightsOn ? 2.45 : 0;
+      mat.emissiveIntensity = headlightsOn ? 2.5 : 0;
     }
     for (const mat of taillightMaterials) {
       mat.emissive.set(headlightsOn ? 0xef2323 : 0x000000);
-      mat.emissiveIntensity = headlightsOn ? 1.85 : 0;
+      mat.emissiveIntensity = headlightsOn ? 1.95 : 0;
+    }
+    const blinkOn = hazardsOn && Math.floor(elapsedSec * 2.4) % 2 === 0;
+    for (const mat of hazardMaterials) {
+      mat.emissive.set(blinkOn ? 0xff9200 : 0x000000);
+      mat.emissiveIntensity = blinkOn ? 3.1 : 0;
+    }
+    const showSprites = currentExplode < 0.06 && currentXray < 0.15;
+    for (const s of headlightGlowSprites) {
+      s.visible = headlightsOn && showSprites;
+    }
+    for (const s of taillightGlowSprites) {
+      s.visible = headlightsOn && showSprites;
+    }
+  };
+
+  const setClippingPlanes = (planes: THREE.Plane[]) => {
+    const activePlanes = planes.length > 0 ? planes : null;
+    for (const mat of allOriginalMaterials) {
+      mat.clippingPlanes = activePlanes;
+    }
+    xrayBodyMat.clippingPlanes = activePlanes;
+    xrayWheelMat.clippingPlanes = activePlanes;
+    holoMat.clippingPlanes = activePlanes;
+  };
+
+  const setSelectedPart = (meshKey: string | null, elapsedSec: number) => {
+    if (activeHighlightedKey && activeHighlightedKey !== meshKey) {
+      const prev = parts.find((p) => p.info.meshKey === activeHighlightedKey);
+      if (prev) {
+        const mats = Array.isArray(prev.originalMaterials)
+          ? prev.originalMaterials
+          : [prev.originalMaterials];
+        for (const m of mats) setMaterialHighlightPulse(m, 0);
+      }
+    }
+    activeHighlightedKey = meshKey;
+    if (meshKey && activeVisualMode === 'normal') {
+      const rec = parts.find((p) => p.info.meshKey === meshKey);
+      if (rec) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.5);
+        const mats = Array.isArray(rec.originalMaterials)
+          ? rec.originalMaterials
+          : [rec.originalMaterials];
+        for (const m of mats) setMaterialHighlightPulse(m, pulse);
+      }
     }
   };
 
@@ -385,9 +540,9 @@ export async function loadCustomGlbModel(
     }
 
     if (nextMode === 'xray') {
-      // Smooth continuous peel from semi-translucent painted glass (0.72) down to crisp architectural X-ray (0.11)
-      xrayBodyMat.opacity = 0.72 - currentXray * 0.61;
-      xrayWheelMat.opacity = 0.85 - currentXray * 0.36;
+      // Optical Fresnel architectural peel: rim stays sharp & luminous while center stays crystal clear
+      xrayBodyMat.uniforms.uStrength.value = 1.0 - currentXray * 0.42;
+      xrayWheelMat.opacity = 0.78 - currentXray * 0.34;
     }
 
     const nextExplode = dampValue(currentExplode, explodeTarget, 6.2, dt);
@@ -409,7 +564,6 @@ export async function loadCustomGlbModel(
       const showTethers = currentExplode > 0.03;
       tethers.visible = showTethers;
       if (showTethers) {
-        root.updateMatrixWorld(true);
         const posAttr = tetherGeo.getAttribute('position') as THREE.BufferAttribute;
         for (let i = 0; i < tetherCap; i++) {
           const rec = parts[i];
@@ -418,17 +572,13 @@ export async function loadCustomGlbModel(
             posAttr.setXYZ(i * 2 + 1, 0, -100, 0);
             continue;
           }
-          rec.mesh.getWorldPosition(_tmpWorldPos);
+          // Exact world rest center -> exact live exploded world center
           posAttr.setXYZ(i * 2, rec.baseWorldPos.x, rec.baseWorldPos.y, rec.baseWorldPos.z);
           posAttr.setXYZ(
             i * 2 + 1,
-            rec.baseWorldPos.x + rec.worldAnchorOffset.x * 0.45 * currentExplode,
-            Math.max(
-              0.05,
-              rec.baseWorldPos.y +
-                Math.max(0.15, rec.worldAnchorOffset.y * 0.5) * currentExplode,
-            ),
-            rec.baseWorldPos.z + rec.worldAnchorOffset.z * 0.45 * currentExplode,
+            rec.baseWorldPos.x + rec.explodeWorldDelta.x * currentExplode,
+            rec.baseWorldPos.y + rec.explodeWorldDelta.y * currentExplode,
+            rec.baseWorldPos.z + rec.explodeWorldDelta.z * currentExplode,
           );
         }
         posAttr.needsUpdate = true;
@@ -477,20 +627,19 @@ export async function loadCustomGlbModel(
       for (const m of mats) {
         if (m && !disposedMats.has(m)) {
           const std = m as THREE.MeshStandardMaterial;
-          std.map?.dispose();
-          std.normalMap?.dispose();
-          std.roughnessMap?.dispose();
-          std.metalnessMap?.dispose();
-          std.aoMap?.dispose();
-          std.emissiveMap?.dispose();
-          if (std.bumpMap && !studioTextures) {
-            std.bumpMap.dispose();
-          }
+          if (std.map && !sharedTextureSet.has(std.map)) std.map.dispose();
+          if (std.normalMap && !sharedTextureSet.has(std.normalMap)) std.normalMap.dispose();
+          if (std.roughnessMap && !sharedTextureSet.has(std.roughnessMap)) std.roughnessMap.dispose();
+          if (std.metalnessMap && !sharedTextureSet.has(std.metalnessMap)) std.metalnessMap.dispose();
+          if (std.aoMap && !sharedTextureSet.has(std.aoMap)) std.aoMap.dispose();
+          if (std.emissiveMap && !sharedTextureSet.has(std.emissiveMap)) std.emissiveMap.dispose();
+          if (std.bumpMap && !sharedTextureSet.has(std.bumpMap)) std.bumpMap.dispose();
           m.dispose();
           disposedMats.add(m);
         }
       }
     }
+    for (const sm of spriteMaterials) sm.dispose();
     holoMat.dispose();
     xrayBodyMat.dispose();
     xrayWheelMat.dispose();
@@ -512,6 +661,8 @@ export async function loadCustomGlbModel(
     interactiveMeshes,
     applyPaint,
     applyLights,
+    setClippingPlanes,
+    setSelectedPart,
     update,
     setPartHidden,
     setIsolatedPart,

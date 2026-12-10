@@ -120,6 +120,37 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      chunkSizeWarningLimit: 750,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'three-core',
+                test: /node_modules[\\/]three[\\/]build[\\/]/,
+                priority: 35,
+              },
+              {
+                name: 'three-addons',
+                test: /node_modules[\\/]three[\\/]examples[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'react-vendor',
+                test: /node_modules\/(react|react-dom|lucide-react)\//,
+                priority: 15,
+              },
+              {
+                name: 'accent-3d-rig',
+                test: /src\/three\/(buildAccentModel|buildEngineBay|buildEngineInternals|cadHelpers|carTextures|engineTextures)\.ts/,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

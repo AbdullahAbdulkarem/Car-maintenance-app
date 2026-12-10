@@ -32,6 +32,7 @@ interface ControlDockProps {
   state: VehicleInteractiveState;
   resolvedQuality: ResolvedQualityTier;
   customSummary: CustomModelSummary | null;
+  isBundledHyundai: boolean;
   activeCamera: CameraPresetId;
   selectedPartId: InteractivePartId | null;
   collapsed: boolean;
@@ -40,6 +41,7 @@ interface ControlDockProps {
   onUpdateState: (patch: Partial<VehicleInteractiveState>) => void;
   onSelectCamera: (preset: CameraPresetId) => void;
   onInspectPart: (partId: InteractivePartId, actuate?: boolean) => void;
+  onSwitchChassisMode: (mode: 'glb' | 'articulated') => void;
   onOpenSettings: () => void;
   hasAppUpdateReady?: boolean;
 }
@@ -60,6 +62,7 @@ export function ControlDock({
   state,
   resolvedQuality,
   customSummary,
+  isBundledHyundai,
   activeCamera,
   selectedPartId,
   collapsed,
@@ -68,6 +71,7 @@ export function ControlDock({
   onUpdateState,
   onSelectCamera,
   onInspectPart,
+  onSwitchChassisMode,
   onOpenSettings,
   hasAppUpdateReady = false,
 }: ControlDockProps) {
@@ -339,19 +343,19 @@ export function ControlDock({
           {/* TAB 1: EXPLORE (Body X-Ray, Explode, Cutaway & Panels) */}
           {activeTab === 'explore' && (
             <div className="flex flex-col gap-3">
-              {/* Precision Sliders Row: Body X-Ray + Car Explode */}
+              {/* Precision Sliders Row: Body X-Ray + Explode View + Live 3D Section Cut */}
               <div
                 className={
                   customSummary
-                    ? 'flex items-center gap-3'
-                    : 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5'
+                    ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5'
+                    : 'grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-4'
                 }
               >
                 {!customSummary && (
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5">
                     <label
                       htmlFor="body-xray-slider"
-                      className="w-20 shrink-0 text-xs font-medium text-neutral-300"
+                      className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
                     >
                       Body X-Ray
                     </label>
@@ -372,18 +376,18 @@ export function ControlDock({
                       }}
                       className="studio-slider min-w-0 flex-1"
                     />
-                    <span className="w-9 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                    <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
                       {Math.round(state.bodyXray * 100)}%
                     </span>
                   </div>
                 )}
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   <label
                     htmlFor="car-explode-slider"
-                    className="w-20 shrink-0 text-xs font-medium text-neutral-300"
+                    className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
                   >
-                    {customSummary ? 'Explode' : 'Explode View'}
+                    Explode
                   </label>
                   <input
                     id="car-explode-slider"
@@ -402,14 +406,87 @@ export function ControlDock({
                     }}
                     className="studio-slider min-w-0 flex-1"
                   />
-                  <span className="w-9 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                  <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
                     {Math.round(state.starkExplode * 100)}%
                   </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="section-cut-slider"
+                    className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
+                  >
+                    Section Cut
+                  </label>
+                  <input
+                    id="section-cut-slider"
+                    data-testid="section-cut-slider"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(state.sectionCut * 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      onUpdateState({ sectionCut: v });
+                    }}
+                    className="studio-slider min-w-0 flex-1"
+                  />
+                  <button
+                    type="button"
+                    data-testid="section-axis-toggle"
+                    onClick={() =>
+                      onUpdateState({
+                        sectionAxis: state.sectionAxis === 'z' ? 'y' : 'z',
+                        ...(state.sectionCut < 0.05 ? { sectionCut: 0.42 } : {}),
+                      })
+                    }
+                    title="Switch section slice plane axis"
+                    className="min-h-[28px] shrink-0 rounded border border-white/14 bg-white/[0.05] px-1.5 font-[family-name:var(--font-mono)] text-[10px] font-medium text-neutral-200 hover:border-white/30 hover:text-white"
+                  >
+                    {state.sectionAxis === 'z' ? 'F→R' : 'TOP'}
+                  </button>
                 </div>
               </div>
 
               {/* Action Switches Row */}
               <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {/* 1-Tap Switch between Showroom GLB Shell & Full Articulated 2020 Hyundai Accent SE */}
+                {!customSummary && (
+                  <div
+                    className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg border border-white/12 bg-white/[0.03] p-0.5"
+                    role="group"
+                    aria-label="3D Chassis Mode"
+                  >
+                    <button
+                      type="button"
+                      data-testid="chassis-mode-glb"
+                      onClick={() => onSwitchChassisMode('glb')}
+                      aria-pressed={isBundledHyundai}
+                      className={`min-h-[32px] whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors ${
+                        isBundledHyundai
+                          ? 'bg-[#002C5F] text-white'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      Showroom Shell
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="chassis-mode-articulated"
+                      onClick={() => onSwitchChassisMode('articulated')}
+                      aria-pressed={!isBundledHyundai}
+                      className={`min-h-[32px] whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors ${
+                        !isBundledHyundai
+                          ? 'bg-[#002C5F] text-white'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      Articulated 2020 SE
+                    </button>
+                  </div>
+                )}
+
                 {!customSummary && (
                   <button
                     type="button"
@@ -572,7 +649,7 @@ export function ControlDock({
                   </>
                 )}
 
-                {isCarExploded && (
+                {(isCarExploded || state.sectionCut > 0.05) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -580,6 +657,7 @@ export function ControlDock({
                         starkExplode: 0,
                         engineExplode: 0,
                         bodyXray: 0,
+                        sectionCut: 0,
                         frontBumperOpen: false,
                         rearBumperOpen: false,
                         hoodOpen: false,

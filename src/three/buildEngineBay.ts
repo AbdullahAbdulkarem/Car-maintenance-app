@@ -3,6 +3,7 @@ import { VehicleInteractiveState } from '../domain/accentSpecs';
 import { InteractivePartId } from '../domain/interactiveComponents';
 import { dampValue } from '../domain/studioLogic';
 import { buildSmartstreamEngineInternals } from './buildEngineInternals';
+import { createBeveledBoxGeometry, createFlatBeltGeometry } from './cadHelpers';
 import { CarTextureBundle } from './carTextures';
 
 export interface EngineBayBuildContext {
@@ -322,7 +323,10 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   }
 
   // Front radiator core support tie-bar, upper rubber hood weatherstrip & central hood latch
-  const coreSupport = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.30, 0.045, 0.075)), sharedMats.darkSteel);
+  const coreSupport = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(1.30, 0.045, 0.075, 0.012, 0.005)),
+    sharedMats.darkSteel,
+  );
   coreSupport.position.set(0, 0.14, 0.45);
   group.add(coreSupport);
 
@@ -330,18 +334,51 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   hoodSeal.position.set(0, 0.168, 0.475);
   group.add(hoodSeal);
 
-  // Dark inner fender apron panels enclosing left & right engine bay walls cleanly
+  // Dedicated warm-white Under-Hood Inspection Fill Light (ramps smoothly when hood opens or engine explodes!)
+  const bayInspectLight = new THREE.PointLight(0xfff6ea, 0, 2.2, 1.8);
+  bayInspectLight.position.set(0, 0.46, 0.08);
+  group.add(bayInspectLight);
+
+  // Inter-subsystem flexible hoses/looms container (cleanly hidden during Stark/Engine Explode so ZERO severed hoses float!)
+  const bayRoutingGroup = new THREE.Group();
+  bayRoutingGroup.name = 'BayInterconnectRouting';
+  group.add(bayRoutingGroup);
+
+  // Dark inner fender apron panels + twin boxed steel longitudinal frame rails + stamped hood hinge arms
   for (const side of [-1, 1]) {
     const apronWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.30, 0.92)), sharedMats.matteTrim);
     apronWall.position.set(side * 0.62, 0.02, 0.01);
     group.add(apronWall);
 
-    const apronRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.025, 0.88)), sharedMats.darkSteel);
+    const apronRail = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.11, 0.026, 0.88, 0.01, 0.004)),
+      sharedMats.darkSteel,
+    );
     apronRail.position.set(side * 0.60, 0.165, 0.01);
     group.add(apronRail);
+
+    // Boxed steel structural frame rail running longitudinally under engine bay
+    const frameRail = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.085, 0.095, 0.94, 0.014, 0.005)),
+      sharedMats.darkSteel,
+    );
+    frameRail.position.set(side * 0.43, -0.14, 0.02);
+    group.add(frameRail);
+
+    // Stamped scissor hood hinge bracket near rear firewall corner
+    const hoodHinge = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.024, 0.052, 0.16, 0.008, 0.004)),
+      sharedMats.darkSteel,
+    );
+    hoodHinge.position.set(side * 0.58, 0.195, -0.36);
+    hoodHinge.rotation.x = 0.22;
+    group.add(hoodHinge);
   }
 
-  const hoodLatch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.085, 0.055, 0.065)), brushedSteelMat);
+  const hoodLatch = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.085, 0.055, 0.065, 0.012, 0.005)),
+    brushedSteelMat,
+  );
   hoodLatch.position.set(0, 0.148, 0.46);
   group.add(hoodLatch);
 
@@ -552,13 +589,17 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   throttleBody.position.set(0.215, 0.078, 0.215);
   intakeManifoldGroup.add(throttleBody);
 
-  // Rear Exhaust Manifold Stamped Dimpled Heat Shield + O2 Lambda Sensor
+  // Rear Exhaust Manifold Curved Stamped Dimpled Heat Shield + O2 Lambda Sensor
   const exhaustManifoldGroup = new THREE.Group();
   engineBlockGroup.add(exhaustManifoldGroup);
 
-  const heatShield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.12, 0.07)), heatShieldMat);
-  heatShield.position.set(0, 0.04, -0.165);
-  heatShield.rotation.x = 0.22;
+  const curvedShieldGeo = trackGeo(
+    new THREE.CylinderGeometry(0.11, 0.125, 0.36, 16, 1, true, Math.PI * 0.22, Math.PI * 0.56),
+  );
+  curvedShieldGeo.rotateZ(Math.PI / 2);
+  const heatShield = new THREE.Mesh(curvedShieldGeo, heatShieldMat);
+  heatShield.position.set(0, 0.042, -0.095);
+  heatShield.rotation.x = 0.18;
   exhaustManifoldGroup.add(heatShield);
 
   const o2Sensor = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.008, 0.01, 0.055, 10)), brushedSteelMat);
@@ -579,16 +620,26 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   );
   exhaustManifoldGroup.add(o2Wire);
 
-  // REMOVABLE ACOUSTIC ENGINE COVER (Click to lift & slide aside!)
+  // REMOVABLE BEVELED ACOUSTIC ENGINE COVER (Click to lift & slide aside!)
   const removableCoverGroup = new THREE.Group();
   removableCoverGroup.position.set(0, 0.178, 0.02);
   engineBlockGroup.add(removableCoverGroup);
-  const coverShell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.45, 0.036, 0.34)), sharedMats.engineCover);
+  const coverShell = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.45, 0.036, 0.34, 0.034, 0.009)),
+    sharedMats.engineCover,
+  );
   coverShell.castShadow = true;
   removableCoverGroup.add(coverShell);
+  const coverTopPlate = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.41, 0.30)),
+    sharedMats.engineCover,
+  );
+  coverTopPlate.rotation.x = -Math.PI / 2;
+  coverTopPlate.position.y = 0.019;
+  removableCoverGroup.add(coverTopPlate);
   registerInteractive(removableCoverGroup, 'engine-cover');
 
-  // INTERACTIVE YELLOW OIL DIPSTICK (Slides smoothly out 17cm when clicked!)
+  // INTERACTIVE YELLOW OIL DIPSTICK (Aligned along exact tube exit tangent — zero wall clipping!)
   const dipstickTube = makeTube(
     ctx,
     [
@@ -604,7 +655,9 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   engineBlockGroup.add(dipstickTube);
 
   const dipstickHandleGroup = new THREE.Group();
-  dipstickHandleGroup.position.set(-0.19, 0.148, 0.214);
+  dipstickHandleGroup.position.set(-0.191, 0.146, 0.213);
+  // Tilt strictly to match upper tube tangent (-0.055, +0.985, +0.164) so blade glides straight out!
+  dipstickHandleGroup.rotation.set(0.165, 0, 0.055);
   engineBlockGroup.add(dipstickHandleGroup);
   const dipstickRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.017, 0.0055, 10, 20)), yellowCapMat);
   dipstickRing.position.y = 0.018;
@@ -648,10 +701,27 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   };
 
   // Crankshaft harmonic balancer, Alternator pulley, Water pump pulley, A/C compressor pulley
+  // Crankshaft harmonic balancer, Alternator pulley, Water pump pulley, A/C compressor + Spring Tensioner Idler!
   makePulley(0.056, -0.075, -0.01, 6); // Crank
   makePulley(0.034, 0.072, 0.075, 4); // Alternator
   makePulley(0.038, 0.025, -0.055, 5); // Water Pump
   makePulley(0.044, -0.058, 0.115, 5); // A/C Compressor
+  makePulley(0.024, 0.012, 0.068, 4); // Automatic Spring Tensioner Idler Pulley
+
+  // Cast-aluminum automatic spring belt tensioner arm & coil pivot housing
+  const tensionerArm = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.018, 0.064, 0.022, 0.006, 0.003)),
+    castAlumMat,
+  );
+  tensionerArm.position.set(0.022, -0.014, 0.052);
+  tensionerArm.rotation.x = 0.42;
+  beltSystemGroup.add(tensionerArm);
+  const tensionerBoss = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.024, 14)).rotateZ(Math.PI / 2),
+    castAlumMat,
+  );
+  tensionerBoss.position.set(0.024, -0.036, 0.038);
+  beltSystemGroup.add(tensionerBoss);
 
   // Finned Aluminum 110A Alternator Body with visible copper stator coils inside vents!
   const altBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.095, 18)), castAlumMat);
@@ -682,7 +752,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     20,
     8,
   );
-  group.add(acHighLine);
+  bayRoutingGroup.add(acHighLine);
   const acLowLine = makeTube(
     ctx,
     [
@@ -696,35 +766,35 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     20,
     8,
   );
-  group.add(acLowLine);
+  bayRoutingGroup.add(acLowLine);
   const acCapH = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.016, 12)), redCableMat);
   acCapH.position.set(-0.41, 0.125, -0.04);
-  group.add(acCapH);
+  bayRoutingGroup.add(acCapH);
   const acCapL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.016, 12)), blueCapMat);
   acCapL.position.set(-0.44, 0.108, -0.02);
-  group.add(acCapL);
+  bayRoutingGroup.add(acCapL);
 
-  // Continuous closed-loop 6-rib EPDM Serpentine Belt wrapping all 4 pulleys!
+  // True FLAT 6-Rib Rectangular Ribbon EPDM Serpentine Belt wrapping tangentially around all 5 pulleys!
   const beltPts = [
     new THREE.Vector3(0, -0.132, -0.01),
-    new THREE.Vector3(0, -0.105, 0.115),
-    new THREE.Vector3(0, -0.045, 0.158),
-    new THREE.Vector3(0, 0.075, 0.112),
-    new THREE.Vector3(0, 0.108, 0.072),
-    new THREE.Vector3(0, 0.065, -0.062),
-    new THREE.Vector3(0, 0.018, -0.095),
-    new THREE.Vector3(0, -0.092, -0.066),
+    new THREE.Vector3(0, -0.104, 0.115),
+    new THREE.Vector3(0, -0.052, 0.160),
+    new THREE.Vector3(0, 0.012, 0.094),
+    new THREE.Vector3(0, 0.074, 0.110),
+    new THREE.Vector3(0, 0.107, 0.074),
+    new THREE.Vector3(0, 0.064, -0.056),
+    new THREE.Vector3(0, 0.022, -0.095),
+    new THREE.Vector3(0, -0.088, -0.068),
   ];
-  const beltCurve = new THREE.CatmullRomCurve3(beltPts, true);
   const beltMesh = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(beltCurve, 44, 0.009, 6, true)),
+    trackGeo(createFlatBeltGeometry(beltPts, 0.021, 0.0045, 96)),
     ribbedBeltMat,
   );
   beltSystemGroup.add(beltMesh);
   registerInteractive(beltSystemGroup, 'serpentine-belt');
 
   // =========================================================================
-  // 4. RADIATOR CORE, SPINNING 7-BLADE COOLING FAN, HOSES & EXPANSION TANK
+  // 4. RADIATOR CORE, SHROUDED 7-BLADE SWEPT COOLING FAN, HOSES & BLOW-MOLDED TANK
   // =========================================================================
   const radiatorGroup = new THREE.Group();
   group.add(radiatorGroup);
@@ -733,32 +803,61 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   radCore.position.set(0, -0.01, 0.41);
   radiatorGroup.add(radCore);
 
-  // Black plastic top & bottom radiator end tanks
-  const radTopTank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.036, 0.056)), sharedMats.matteTrim);
+  // Beveled black composite top & bottom radiator end tanks
+  const radTopTank = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.86, 0.036, 0.058, 0.012, 0.006)),
+    sharedMats.matteTrim,
+  );
   radTopTank.position.set(0, 0.12, 0.41);
   radiatorGroup.add(radTopTank);
 
-  // Electric Radiator Fan Shroud & 7-Blade Spinning Fan
-  const fanShroud = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.115, 0.014, 10, 28)), sharedMats.matteTrim);
-  fanShroud.position.set(-0.08, -0.01, 0.375);
-  radiatorGroup.add(fanShroud);
+  // Full molded rectangular radiator fan shroud housing with circular vent duct + swept 7-blade airfoil fan!
+  const shroudShape = new THREE.Shape();
+  shroudShape.moveTo(-0.34, -0.115);
+  shroudShape.lineTo(0.34, -0.115);
+  shroudShape.lineTo(0.34, 0.115);
+  shroudShape.lineTo(-0.34, 0.115);
+  shroudShape.closePath();
+  const fanHole = new THREE.Path();
+  fanHole.absarc(-0.08, 0, 0.108, 0, Math.PI * 2, true);
+  shroudShape.holes.push(fanHole);
+  const shroudPanelGeo = trackGeo(
+    new THREE.ExtrudeGeometry(shroudShape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }),
+  );
+  const shroudPanel = new THREE.Mesh(shroudPanelGeo, sharedMats.matteTrim);
+  shroudPanel.position.set(0, -0.01, 0.365);
+  radiatorGroup.add(shroudPanel);
+
+  const fanShroudRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.111, 0.009, 10, 28)), sharedMats.matteTrim);
+  fanShroudRing.position.set(-0.08, -0.01, 0.372);
+  radiatorGroup.add(fanShroudRing);
+
+  // Swept airfoil curved fan blade geometry
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0, 0.025);
+  bladeShape.quadraticCurveTo(0.026, 0.058, 0.018, 0.098);
+  bladeShape.lineTo(-0.006, 0.098);
+  bladeShape.quadraticCurveTo(0.002, 0.058, -0.012, 0.025);
+  bladeShape.closePath();
+  const sweptBladeGeo = trackGeo(new THREE.ExtrudeGeometry(bladeShape, { depth: 0.0035, bevelEnabled: false }));
 
   const coolingFanPivot = new THREE.Group();
   coolingFanPivot.position.set(-0.08, -0.01, 0.378);
   radiatorGroup.add(coolingFanPivot);
-  const fanHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.02, 16)), sharedMats.darkSteel);
+  const fanHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.024, 18)), sharedMats.darkSteel);
   fanHub.rotation.x = Math.PI / 2;
   coolingFanPivot.add(fanHub);
   for (let fb = 0; fb < 7; fb++) {
     const a = (fb / 7) * Math.PI * 2;
-    const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.024, 0.088, 0.004)), sharedMats.matteTrim);
-    blade.position.set(Math.cos(a) * 0.062, Math.sin(a) * 0.062, 0);
-    blade.rotation.z = a - Math.PI / 2;
-    blade.rotation.y = 0.36;
-    coolingFanPivot.add(blade);
+    const bladePivot = new THREE.Group();
+    bladePivot.rotation.z = a;
+    const blade = new THREE.Mesh(sweptBladeGeo, sharedMats.matteTrim);
+    blade.rotation.y = 0.38;
+    bladePivot.add(blade);
+    coolingFanPivot.add(bladePivot);
   }
 
-  // Thick Curved Upper & Lower EPDM Radiator Coolant Hoses with Spring Band Clamps
+  // Thick Curved Upper & Lower EPDM Radiator Coolant Hoses (mounted in bayRoutingGroup so zero severed floating tubes on explode!)
   const upperRadHose = makeTube(
     ctx,
     [
@@ -771,7 +870,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     16,
     10,
   );
-  radiatorGroup.add(upperRadHose);
+  bayRoutingGroup.add(upperRadHose);
 
   const lowerRadHose = makeTube(
     ctx,
@@ -785,7 +884,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     16,
     10,
   );
-  radiatorGroup.add(lowerRadHose);
+  bayRoutingGroup.add(lowerRadHose);
 
   // Stainless hose clamps at radiator ends
   for (const [hx, hy, hz] of [
@@ -795,20 +894,36 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   ] as Array<[number, number, number]>) {
     const clamp = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.021, 0.0035, 8, 18)), brushedSteelMat);
     clamp.position.set(hx, hy, hz);
-    radiatorGroup.add(clamp);
+    bayRoutingGroup.add(clamp);
   }
   registerInteractive(radiatorGroup, 'radiator-assembly');
 
-  // Pressurized Coolant Expansion Reservoir Tank (visible green fluid + animated twist-off cap!)
+  // Blow-Molded Pressurized Coolant Expansion Reservoir Tank (rounded vessel + MIN/MAX ribs + animated twist-off cap!)
   const coolantTankGroup = new THREE.Group();
   coolantTankGroup.position.set(-0.41, 0.055, 0.24);
   group.add(coolantTankGroup);
 
-  const tankShell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.125, 0.145)), translucentTankMat);
+  const tankShell = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.142, 0.125, 0.148, 0.036, 0.014)),
+    translucentTankMat,
+  );
   coolantTankGroup.add(tankShell);
-  const coolantLiquid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.124, 0.072, 0.128)), coolantFluidMat);
-  coolantLiquid.position.y = -0.022;
+  const coolantLiquid = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.122, 0.07, 0.126, 0.028, 0.01)),
+    coolantFluidMat,
+  );
+  coolantLiquid.position.y = -0.02;
   coolantTankGroup.add(coolantLiquid);
+
+  // Molded horizontal MIN / MAX level indicator ribs along outer tank wall
+  for (const [ry, ribMat] of [
+    [0.016, sharedMats.matteTrim],
+    [-0.028, sharedMats.matteTrim],
+  ] as Array<[number, THREE.Material]>) {
+    const levelRib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.052, 0.004, 0.004)), ribMat);
+    levelRib.position.set(0, ry, 0.075);
+    coolantTankGroup.add(levelRib);
+  }
 
   const coolantCapPivot = new THREE.Group();
   coolantCapPivot.position.set(0, 0.074, 0);
@@ -835,7 +950,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     12,
     6,
   );
-  group.add(overflowHose);
+  bayRoutingGroup.add(overflowHose);
   registerInteractive(coolantTankGroup, 'coolant-reservoir');
 
   // Windshield Washer Fluid Reservoir (blue flip cap + printed washer icon + fluid line)
@@ -862,18 +977,21 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     14,
     6,
   );
-  group.add(washerLine);
+  bayRoutingGroup.add(washerLine);
   registerInteractive(washerGroup, 'washer-reservoir');
 
   // =========================================================================
-  // 5. HINGED COLD AIR FILTER BOX + PLEATED ELEMENT + ACCORDION INTAKE BOOT
+  // 5. HINGED BEVELED COLD AIR FILTER BOX + PLEATED ELEMENT + ACCORDION INTAKE BOOT
   // =========================================================================
   const airboxGroup = new THREE.Group();
   airboxGroup.position.set(0.36, 0.02, 0.22);
   group.add(airboxGroup);
 
-  // Lower airbox tub
-  const airboxBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.11, 0.23)), sharedMats.matteTrim);
+  // Lower beveled airbox tub
+  const airboxBase = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.22, 0.11, 0.23, 0.022, 0.007)),
+    sharedMats.matteTrim,
+  );
   airboxBase.position.y = -0.02;
   airboxGroup.add(airboxBase);
 
@@ -888,11 +1006,14 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     airboxGroup.add(pleat);
   }
 
-  // Hinged top lid of airbox (swings smoothly open when clicked!)
+  // Hinged beveled top lid of airbox (swings smoothly open when clicked!)
   const airboxLidPivot = new THREE.Group();
   airboxLidPivot.position.set(0.11, 0.048, 0);
   airboxGroup.add(airboxLidPivot);
-  const airboxLid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.225, 0.034, 0.235)), sharedMats.matteTrim);
+  const airboxLid = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.225, 0.034, 0.235, 0.022, 0.007)),
+    sharedMats.matteTrim,
+  );
   airboxLid.position.set(-0.11, 0.015, 0);
   airboxLidPivot.add(airboxLid);
   // 2 stainless quick-release airbox spring clips
@@ -902,8 +1023,11 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     airboxLidPivot.add(clip);
   }
 
-  // Front cold-air snorkel duct into core support
-  const snorkel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.046, 0.16)), sharedMats.matteTrim);
+  // Front beveled cold-air snorkel duct into core support
+  const snorkel = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.12, 0.046, 0.16, 0.014, 0.005)),
+    sharedMats.matteTrim,
+  );
   snorkel.position.set(0.02, 0.06, 0.17);
   airboxGroup.add(snorkel);
 
@@ -920,7 +1044,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     12,
     12,
   );
-  group.add(intakeBoot);
+  bayRoutingGroup.add(intakeBoot);
   for (const rx of [0.24, 0.215, 0.19, 0.168]) {
     const ribRing = new THREE.Mesh(
       trackGeo(new THREE.TorusGeometry(0.034, 0.004, 8, 16)),
@@ -928,26 +1052,40 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     );
     ribRing.rotation.y = Math.PI / 2;
     ribRing.position.set(rx, 0.088, 0.236);
-    group.add(ribRing);
+    bayRoutingGroup.add(ribRing);
   }
   registerInteractive(airboxGroup, 'air-filter-box');
 
   // =========================================================================
-  // 6. 12V HYUNDAI AGM BATTERY, HINGED RED TERMINAL BOOT & HEAVY POWER CABLES
+  // 6. BEVELED 12V HYUNDAI AGM BATTERY (6 CELL CAPS), HINGED RED BOOT & POWER CABLES
   // =========================================================================
   const batteryGroup = new THREE.Group();
   batteryGroup.position.set(0.37, 0.01, -0.06);
   group.add(batteryGroup);
 
-  const batBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.165, 0.175)), sharedMats.matteTrim);
+  const batBody = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.22, 0.165, 0.175, 0.018, 0.007)),
+    sharedMats.matteTrim,
+  );
   batteryGroup.add(batBody);
-  const batTopLabel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.18, 0.125)), batteryLabelMat);
+  const batTopLabel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.175, 0.115)), batteryLabelMat);
   batTopLabel.rotation.x = -Math.PI / 2;
   batTopLabel.position.set(0, 0.084, 0);
   batteryGroup.add(batTopLabel);
 
+  // 6 Molded AGM Battery Vent Cell Caps recessed along upper lip
+  const cellCapGeo = trackGeo(new THREE.CylinderGeometry(0.01, 0.01, 0.006, 10));
+  for (let cc = 0; cc < 6; cc++) {
+    const cap = new THREE.Mesh(cellCapGeo, sharedMats.glossBlack);
+    cap.position.set(-0.075 + cc * 0.03, 0.085, -0.066);
+    batteryGroup.add(cap);
+  }
+
   // Battery hold-down bracket & J-bolts
-  const holdBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.23, 0.01, 0.022)), sharedMats.darkSteel);
+  const holdBar = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.23, 0.01, 0.022, 0.004, 0.002)),
+    sharedMats.darkSteel,
+  );
   holdBar.position.set(0, 0.087, 0);
   batteryGroup.add(holdBar);
 
@@ -967,21 +1105,27 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     12,
     6,
   );
-  group.add(groundStrap);
+  bayRoutingGroup.add(groundStrap);
 
-  // Positive brass terminal clamp + fusible link + HINGED RED PROTECTIVE BOOT!
+  // Positive brass terminal clamp + fusible link + HINGED BEVELED RED PROTECTIVE BOOT!
   const posPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.013, 0.015, 0.028, 12)), copperMat);
   posPost.position.set(0.072, 0.095, 0.052);
   batteryGroup.add(posPost);
 
-  const posClampBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.044, 0.022, 0.048)), brassMat);
+  const posClampBlock = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.044, 0.022, 0.048, 0.008, 0.003)),
+    brassMat,
+  );
   posClampBlock.position.set(0.072, 0.098, 0.048);
   batteryGroup.add(posClampBlock);
 
   const redBootPivot = new THREE.Group();
   redBootPivot.position.set(0.072, 0.112, 0.072);
   batteryGroup.add(redBootPivot);
-  const redBootCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.054, 0.028, 0.062)), redCableMat);
+  const redBootCap = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.054, 0.028, 0.062, 0.01, 0.005)),
+    redCableMat,
+  );
   redBootCap.position.set(0, 0.004, -0.026);
   redBootPivot.add(redBootCap);
 
@@ -999,7 +1143,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     18,
     8,
   );
-  group.add(redStarterCable);
+  bayRoutingGroup.add(redStarterCable);
 
   const redFuseFeed = makeTube(
     ctx,
@@ -1013,17 +1157,20 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     12,
     8,
   );
-  group.add(redFuseFeed);
+  bayRoutingGroup.add(redFuseFeed);
   registerInteractive(batteryGroup, 'battery-12v');
 
   // =========================================================================
-  // 7. HINGED ENGINE BAY FUSE & RELAY BOX (COLOR-CODED FUSES + RELAYS INSIDE!)
+  // 7. HINGED BEVELED ENGINE BAY FUSE & RELAY BOX (COLOR-CODED FUSES + RELAYS INSIDE!)
   // =========================================================================
   const fuseBoxGroup = new THREE.Group();
   fuseBoxGroup.position.set(0.49, 0.01, -0.27);
   group.add(fuseBoxGroup);
 
-  const fuseBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.155, 0.12, 0.185)), sharedMats.matteTrim);
+  const fuseBase = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.155, 0.12, 0.185, 0.016, 0.006)),
+    sharedMats.matteTrim,
+  );
   fuseBoxGroup.add(fuseBase);
 
   // Internal PCB fuse carrier + 12 color-coded mini blade fuses + 5 relays!
@@ -1051,16 +1198,19 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     fuseBoxGroup.add(relay);
   }
 
-  // Hinged Fuse Box Lid with schematic diagram printed on its underside!
+  // Hinged Beveled Fuse Box Lid with schematic diagram printed on its underside!
   const fuseLidPivot = new THREE.Group();
   fuseLidPivot.position.set(0.076, 0.086, 0);
   fuseBoxGroup.add(fuseLidPivot);
-  const fuseLid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.016, 0.19)), sharedMats.matteTrim);
+  const fuseLid = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.16, 0.018, 0.19, 0.016, 0.005)),
+    sharedMats.matteTrim,
+  );
   fuseLid.position.set(-0.078, 0, 0);
   fuseLidPivot.add(fuseLid);
   const fuseDiagramPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.135, 0.16)), fuseDiagramMat);
   fuseDiagramPlane.rotation.x = Math.PI / 2;
-  fuseDiagramPlane.position.set(-0.078, -0.009, 0);
+  fuseDiagramPlane.position.set(-0.078, -0.01, 0);
   fuseLidPivot.add(fuseDiagramPlane);
   registerInteractive(fuseBoxGroup, 'fuse-relay-box');
 
@@ -1072,10 +1222,14 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   group.add(ecuGroup);
 
   const ecuBody = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.042, 0.145, 0.14)),
-    [ecuLabelMat, ecuLabelMat, castAlumMat, castAlumMat, castAlumMat, castAlumMat],
+    trackGeo(createBeveledBoxGeometry(0.042, 0.145, 0.14, 0.012, 0.005)),
+    castAlumMat,
   );
   ecuGroup.add(ecuBody);
+  const ecuLabelPlate = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.115, 0.115)), ecuLabelMat);
+  ecuLabelPlate.rotation.y = Math.PI / 2;
+  ecuLabelPlate.position.x = 0.022;
+  ecuGroup.add(ecuLabelPlate);
   // Cooling fins on ECU edges
   for (let f = -2; f <= 2; f++) {
     const fin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.046, 0.006, 0.125)), brushedSteelMat);
@@ -1084,7 +1238,10 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   }
   // Dual 64-pin waterproof ECU harness plugs with grey locking levers
   for (const pz of [-0.036, 0.036]) {
-    const connector = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.048, 0.056)), sharedMats.matteTrim);
+    const connector = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.036, 0.048, 0.056, 0.008, 0.003)),
+      sharedMats.matteTrim,
+    );
     connector.position.set(0.005, 0.09, pz);
     ecuGroup.add(connector);
     const lockLever = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.042, 0.012, 0.048)), castAlumMat);
@@ -1125,7 +1282,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   ];
   for (const path of harnessPaths) {
     const loom = makeTube(ctx, path, 0.011, loomCorrugatedMat, 22, 8);
-    group.add(loom);
+    bayRoutingGroup.add(loom);
     // Authentic yellow/blue factory harness tape bands at midpoints
     const mid = path[Math.floor(path.length / 2)];
     const tapeBand = new THREE.Mesh(
@@ -1133,7 +1290,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
       path.length % 2 === 0 ? yellowCapMat : blueCapMat,
     );
     tapeBand.position.set(mid[0], mid[1], mid[2]);
-    group.add(tapeBand);
+    bayRoutingGroup.add(tapeBand);
   }
   registerInteractive(ecuGroup, 'ecu-module');
 
@@ -1155,15 +1312,18 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   masterCyl.position.set(0.14, 0.06, -0.285);
   brakeGroup.add(masterCyl);
 
-  // Translucent DOT 4 Brake Fluid Reservoir + Yellow Cap
-  const brakeRes = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.068, 0.065, 0.088)), translucentTankMat);
+  // Translucent Blow-Molded DOT 4 Brake Fluid Reservoir + Yellow Cap
+  const brakeRes = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.068, 0.065, 0.088, 0.016, 0.008)),
+    translucentTankMat,
+  );
   brakeRes.position.set(0.14, 0.112, -0.295);
   brakeGroup.add(brakeRes);
   const brakeCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.021, 0.021, 0.015, 16)), yellowCapMat);
   brakeCap.position.set(0.14, 0.15, -0.295);
   brakeGroup.add(brakeCap);
 
-  // Vacuum check-valve hose from brake booster to intake manifold
+  // Vacuum check-valve hose from brake booster to intake manifold (retracted cleanly during explode!)
   const vacHose = makeTube(
     ctx,
     [
@@ -1177,10 +1337,13 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     18,
     8,
   );
-  brakeGroup.add(vacHose);
+  bayRoutingGroup.add(vacHose);
 
-  // ABS Hydraulic Modulator Block + 6 gleaming bent stainless-steel hard brake lines!
-  const absBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.095, 0.085, 0.082)), castAlumMat);
+  // Beveled ABS Hydraulic Modulator Block + 6 gleaming bent stainless-steel hard brake lines!
+  const absBlock = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.095, 0.085, 0.082, 0.012, 0.005)),
+    castAlumMat,
+  );
   absBlock.position.set(-0.28, 0.03, -0.34);
   brakeGroup.add(absBlock);
   const absMotor = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.034, 0.034, 0.065, 16)), sharedMats.matteTrim);
@@ -1307,7 +1470,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
       moving = true;
     }
 
-    // Advance internal crank angle when engine is running
+    // Advance internal crank angle & live serpentine belt UV scroll when engine is running
     if (currentRpm > 40) {
       moving = true;
       const radPerSec = (currentRpm / 60) * 0.35;
@@ -1315,6 +1478,11 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
       for (const p of spinningPulleys) {
         p.rotation.x += radPerSec * dt;
       }
+      // Live multi-rib serpentine belt UV travel synchronized to crank angular velocity
+      const beltScroll = (crankAngle * 0.48) % 1;
+      iTex.ribbedBeltAlbedo.offset.x = beltScroll;
+      iTex.ribbedBeltBump.offset.x = beltScroll;
+
       coolingFanPivot.rotation.z -= (8.0 + (currentRpm / 6000) * 14.0) * dt;
 
       // Subtle 1-3-4-2 firing order indicator pulse on exposed ignition coils
@@ -1330,6 +1498,16 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
         (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0;
       }
     }
+
+    // Smoothly ramp dedicated warm-white under-hood inspection light when bay is opened/exploded!
+    const targetInspectIntensity =
+      state.hoodOpen || engineExplodeVal > 0.05 || starkExplodeVal > 0.12 || state.bodyXray > 0.25 || state.sectionCut > 0.15
+        ? 2.25
+        : 0;
+    bayInspectLight.intensity = dampValue(bayInspectLight.intensity, targetInspectIntensity, 7.0, dt);
+
+    // Hide inter-subsystem bridging hoses/cables cleanly during Explode/Teardown so ZERO severed spaghetti floats!
+    bayRoutingGroup.visible = starkExplodeVal < 0.08 && engineExplodeVal < 0.12;
 
     // Lift entire 1.6L engine core smoothly up out of engine bay during Stark teardown!
     const vibAmp = currentRpm > 40 ? 0.0014 + (currentRpm / 6300) * 0.0016 : 0;
@@ -1449,9 +1627,13 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
       starkExplodeVal * 0.42,
     );
 
-    // Pull oil dipstick up smoothly out of tube
-    dipstickHandleGroup.position.y = 0.148 + dipstickPull * 0.165;
-    dipstickHandleGroup.position.z = 0.214 + dipstickPull * 0.022;
+    // Pull oil dipstick strictly along the exact exit tangent vector of the dipstick tube (zero wall clipping!)
+    const pullDist = dipstickPull * 0.168;
+    dipstickHandleGroup.position.set(
+      -0.191 - pullDist * 0.055,
+      0.146 + pullDist * 0.985,
+      0.213 + pullDist * 0.164,
+    );
 
     // Hinged lids & caps
     fuseLidPivot.rotation.z = -fuseLidAngle;
@@ -1460,7 +1642,7 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     coolantCapPivot.position.y = 0.074 + coolantCapLift * 0.065;
     coolantCapPivot.rotation.y = coolantCapLift * Math.PI * 1.5;
 
-    // Hood prop rod unfolds upward when hood opens (tucked away during Stark explode)
+    // Hood prop rod unfolds upward cleanly to meet opened hood edge (tucked away during Stark explode)
     propRodPivot.rotation.z = starkExplodeVal > 0.2 ? 0 : propRodAngle;
 
     return moving;

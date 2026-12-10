@@ -42,6 +42,9 @@ interface AccentViewportProps {
   hiddenCustomMeshKeys: Set<string>;
   focusCustomMeshReq: { meshKey: string; nonce: number } | null;
   selectedPartId: InteractivePartId | null;
+  selectedCustomMeshKey: string | null;
+  isolatedBuiltInPartId: InteractivePartId | null;
+  focusBuiltInPartReq: { partId: InteractivePartId; nonce: number } | null;
   onInteractPart: (partId: InteractivePartId) => void;
   onSelectCustomPart: (part: CustomPartInfo) => void;
   onClearSelectedPart: () => void;
@@ -59,6 +62,8 @@ const _destOffset = new THREE.Vector3();
 const _currSph = new THREE.Spherical();
 const _destSph = new THREE.Spherical();
 const _projVec = new THREE.Vector3();
+const _occDir = new THREE.Vector3();
+const _occRaycaster = new THREE.Raycaster();
 
 function isObjectVisibleInTree(obj: THREE.Object3D): boolean {
   let curr: THREE.Object3D | null = obj;
@@ -114,6 +119,9 @@ export function AccentViewport({
   hiddenCustomMeshKeys,
   focusCustomMeshReq,
   selectedPartId,
+  selectedCustomMeshKey,
+  isolatedBuiltInPartId,
+  focusBuiltInPartReq,
   onInteractPart,
   onSelectCustomPart,
   onClearSelectedPart,
@@ -126,10 +134,14 @@ export function AccentViewport({
   const pinContainerRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pinLabelRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const pinCostRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const pinLineRefs = useRef<Array<SVGLineElement | null>>([]);
+  const pinDotRefs = useRef<Array<SVGCircleElement | null>>([]);
   const pinPartIdsRef = useRef<Array<InteractivePartId | null>>(Array(MAX_CALLOUT_PINS).fill(null));
 
   const stateRef = useRef<VehicleInteractiveState>(vehicleState);
   const selectedPartIdRef = useRef<InteractivePartId | null>(selectedPartId);
+  const selectedCustomMeshKeyRef = useRef<string | null>(selectedCustomMeshKey);
+  const isolatedBuiltInPartIdRef = useRef<InteractivePartId | null>(isolatedBuiltInPartId);
   const onInteractPartRef = useRef(onInteractPart);
   const onSelectCustomPartRef = useRef(onSelectCustomPart);
   const onClearSelectedPartRef = useRef(onClearSelectedPart);
@@ -147,7 +159,9 @@ export function AccentViewport({
   const syncCustomVisibilityRef = useRef<
     (isolatedKey: string | null, hiddenKeys: Set<string>) => void
   >(() => {});
+  const syncBuiltInIsolationRef = useRef<(partId: InteractivePartId | null) => void>(() => {});
   const focusCustomMeshRef = useRef<(meshKey: string) => void>(() => {});
+  const focusBuiltInPartRef = useRef<(partId: InteractivePartId) => void>(() => {});
 
   // Track previous visual toggles so slider drags NEVER trigger needless shader/material updates
   const prevVisualsRef = useRef({
@@ -188,6 +202,22 @@ export function AccentViewport({
     selectedPartIdRef.current = selectedPartId;
     requestRenderRef.current();
   }, [selectedPartId]);
+
+  useEffect(() => {
+    selectedCustomMeshKeyRef.current = selectedCustomMeshKey;
+    requestRenderRef.current();
+  }, [selectedCustomMeshKey]);
+
+  useEffect(() => {
+    isolatedBuiltInPartIdRef.current = isolatedBuiltInPartId;
+    syncBuiltInIsolationRef.current(isolatedBuiltInPartId);
+  }, [isolatedBuiltInPartId]);
+
+  useEffect(() => {
+    if (focusBuiltInPartReq) {
+      focusBuiltInPartRef.current(focusBuiltInPartReq.partId);
+    }
+  }, [focusBuiltInPartReq]);
 
   useEffect(() => {
     stateRef.current = vehicleState;
@@ -268,6 +298,7 @@ export function AccentViewport({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = getStudioEnvironment(stateRef.current.environmentId).exposure;
+    renderer.localClippingEnabled = true;
     renderer.setPixelRatio(activeProfile.pixelRatio);
     renderer.shadowMap.enabled = activeProfile.shadows;
     renderer.shadowMap.type = activeProfile.softShadows
@@ -376,14 +407,19 @@ export function AccentViewport({
     controls.dampingFactor = 0.08;
     controls.enablePan = true;
     controls.panSpeed = 0.65;
-    controls.minDistance = 0.6;
+    // Macro-capable minimum distance (0.28m) so pistons, coils, and spark plugs can be inspected close-up
+    controls.minDistance = 0.28;
     controls.maxDistance = 13.5;
-    controls.minPolarAngle = 0.12;
-    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    controls.minPolarAngle = 0.1;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
     controls.update();
 
+    // Live 3D Section-Cut Clipping Plane (zero-GC reused instance)
+    const sectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 10);
+    const activeClipPlanes: THREE.Plane[] = [];
+
     // Lazy on-demand procedural 2020 Hyundai Accent SE internal engine & cabin rig.
-    // Deferred until X-Ray, hood/doors open, engine teardown, or built-in model switch
+    // Deferred until X-Ray, hood/doors open, engine teardown, section cut, or built-in model switch
     // so cold-start boot & mobile RAM stay ultra-lean!
     let carModel: AccentModelHandle | null = null;
     const ensureCarModel = (): AccentModelHandle => {
@@ -396,6 +432,9 @@ export function AccentViewport({
           getInteriorFinish(stateRef.current.interiorId),
         );
         carModel.applyHologram(stateRef.current.hologramMode);
+        if (isolatedBuiltInPartIdRef.current) {
+          carModel.setIsolatedPart(isolatedBuiltInPartIdRef.current);
+        }
         scene.add(carModel.root);
       }
       return carModel;
@@ -411,7 +450,7 @@ export function AccentViewport({
     let loadSeq = 0;
 
     // =========================================================================
-    // ARCHITECTURAL SHOWROOM FLOOR (POLISHED MICRO-CONCRETE + FLUSH TITANIUM INLAY)
+    // ARCHITECTURAL SHOWROOM FLOOR + SEAMLESS CURVED CYCLORAMA COVE BACKDROP
     // =========================================================================
     const studioDisposables: Array<{ dispose: () => void }> = [];
 
@@ -420,13 +459,13 @@ export function AccentViewport({
       color: new THREE.Color(initialEnv.floorHex),
       map: textures.floorDiffuse,
       roughnessMap: textures.floorRoughness,
-      roughness: isInitDay ? 0.64 : 0.78,
-      metalness: 0.04,
-      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.12 : 0.16,
-      clearcoatRoughness: 0.42,
-      envMapIntensity: isInitDay ? 0.36 : 0.2,
+      roughness: isInitDay ? 0.36 : 0.3,
+      metalness: 0.05,
+      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.32 : 0.38,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: isInitDay ? 0.62 : 0.54,
     });
-    const floorGeo = new THREE.CircleGeometry(30, 56);
+    const floorGeo = new THREE.CircleGeometry(15.2, 64);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.position.y = -0.022;
@@ -434,15 +473,39 @@ export function AccentViewport({
     scene.add(floorMesh);
     studioDisposables.push(floorMat, floorGeo);
 
-    // Subtle recessed architectural turntable plinth (matte honed obsidian basalt / gallery limestone)
+    // Seamless infinite photography cyclorama cove curving smoothly from floor into backdrop
+    const cycPoints: THREE.Vector2[] = [];
+    const cycBaseR = 13.8;
+    const cycCoveR = 5.4;
+    cycPoints.push(new THREE.Vector2(cycBaseR, -0.024));
+    for (let i = 1; i <= 14; i++) {
+      const a = (i / 14) * (Math.PI / 2);
+      cycPoints.push(
+        new THREE.Vector2(cycBaseR + Math.sin(a) * cycCoveR, -0.024 + (1 - Math.cos(a)) * cycCoveR),
+      );
+    }
+    cycPoints.push(new THREE.Vector2(cycBaseR + cycCoveR, 17.5));
+    const cycloramaGeo = new THREE.LatheGeometry(cycPoints, 56);
+    const cycloramaMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(initialEnv.bgHex).lerp(new THREE.Color(initialEnv.floorHex), 0.35),
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: isInitDay ? 0.22 : 0.12,
+      side: THREE.BackSide,
+    });
+    const cycloramaMesh = new THREE.Mesh(cycloramaGeo, cycloramaMat);
+    scene.add(cycloramaMesh);
+    studioDisposables.push(cycloramaGeo, cycloramaMat);
+
+    // Subtle recessed architectural turntable plinth with refined clearcoat showroom sheen
     const plinthGeo = new THREE.CylinderGeometry(3.15, 3.22, 0.022, 72);
     const plinthMat = new THREE.MeshPhysicalMaterial({
-      color: isInitDay ? 0xd6dce4 : 0x0b0d12,
-      roughness: isInitDay ? 0.56 : 0.68,
+      color: isInitDay ? 0xd6dce4 : 0x0b0e14,
+      roughness: isInitDay ? 0.3 : 0.26,
       metalness: 0.08,
-      clearcoat: isSoftwareGl ? 0 : 0.15,
-      clearcoatRoughness: 0.4,
-      envMapIntensity: isInitDay ? 0.34 : 0.22,
+      clearcoat: isSoftwareGl ? 0 : 0.42,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: isInitDay ? 0.68 : 0.58,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = -0.011;
@@ -450,14 +513,14 @@ export function AccentViewport({
     scene.add(plinth);
     studioDisposables.push(plinthGeo, plinthMat);
 
-    // Flush hairline brushed-titanium architectural inlay (replaces dated glowing cyan rings)
+    // Flush hairline brushed-titanium architectural inlay
     const inlayGeo = new THREE.RingGeometry(3.148, 3.164, 96);
     inlayGeo.rotateX(-Math.PI / 2);
     const inlayMat = new THREE.MeshStandardMaterial({
-      color: isInitDay ? 0x9aa4b2 : 0x2f3640,
-      metalness: 0.78,
-      roughness: 0.36,
-      envMapIntensity: isInitDay ? 0.5 : 0.35,
+      color: isInitDay ? 0x9aa4b2 : 0x38414e,
+      metalness: 0.84,
+      roughness: 0.3,
+      envMapIntensity: isInitDay ? 0.62 : 0.48,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -484,32 +547,33 @@ export function AccentViewport({
     scene.add(contactShadowPlane);
     studioDisposables.push(shadowPlaneGeo, shadowPlaneMat);
 
-    // Architectural overhead studio canopy softbox rails (high enough to stay out of portrait camera frame)
-    const softboxBarGeo = new THREE.BoxGeometry(0.16, 0.028, 5.4);
-    const softboxBarMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fb });
-    for (const sx of [-1.25, 0, 1.25]) {
+    // Architectural overhead studio canopy softbox rails aligned with HDR ceiling reflection strips
+    const softboxBarGeo = new THREE.BoxGeometry(0.24, 0.032, 6.2);
+    const softboxBarMat = new THREE.MeshBasicMaterial({ color: 0xf6f9ff });
+    for (const sx of [-1.45, 0, 1.45]) {
       const bar = new THREE.Mesh(softboxBarGeo, softboxBarMat);
-      bar.position.set(sx, 6.4, 0);
+      bar.position.set(sx, 5.4, 0);
       scene.add(bar);
     }
     studioDisposables.push(softboxBarGeo, softboxBarMat);
 
     // =========================================================================
-    // 3-POINT STUDIO LIGHTING RIG + QUALITY-GATED SOFTBOX RECT AREA LIGHTS
+    // 3-POINT STUDIO LIGHTING RIG + 2048px TIGHT FRUSTUM SHADOWS + RECT AREA LIGHTS
     // =========================================================================
     const keyLight = new THREE.DirectionalLight(initialEnv.keyColor, initialEnv.keyIntensity);
     keyLight.position.set(5.5, 7.2, 4.8);
     keyLight.castShadow = activeProfile.shadows;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    const initShadowRes = activeProfile.tier === 'fast' ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(initShadowRes, initShadowRes);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 20;
-    const d = 3.6;
+    keyLight.shadow.camera.far = 19;
+    const d = 2.8;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
     keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
+    keyLight.shadow.bias = -0.00035;
+    keyLight.shadow.normalBias = 0.018;
     scene.add(keyLight);
 
     const hemiLight = new THREE.HemisphereLight(
@@ -551,24 +615,24 @@ export function AccentViewport({
     };
     syncRectAreaLights(activeProfile.rectAreaLights);
 
-    // Selective HDR Headlight/Taillight Bloom Composer (strictly hardware GPU Balanced/Ultra only!)
+    // Selective HDR Headlight/Taillight Bloom Composer (Daylight-calibrated so white paint never blooms)
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
     const ensureComposer = () => {
       if (composer || isSoftwareGl) return;
+      const isDay = stateRef.current.environmentId === 'daylight';
       composer = new EffectComposer(renderer);
       composer.setPixelRatio(activeProfile.pixelRatio);
       composer.setSize(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
       composer.addPass(new RenderPass(scene, camera));
-      // Threshold > 1.18 ensures ONLY HDR emissive headlights, DRLs, and taillights bloom softly
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(
           Math.max(1, Math.floor(container.clientWidth / 2)),
           Math.max(1, Math.floor(container.clientHeight / 2)),
         ),
-        0.26,
-        0.42,
-        1.18,
+        isDay ? 0.14 : 0.28,
+        isDay ? 0.32 : 0.44,
+        isDay ? 1.85 : 1.18,
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -595,6 +659,12 @@ export function AccentViewport({
       renderer.shadowMap.type = nextProfile.softShadows
         ? THREE.PCFSoftShadowMap
         : THREE.PCFShadowMap;
+      const nextShadowRes = nextProfile.tier === 'fast' ? 1024 : 2048;
+      if (keyLight.shadow.mapSize.x !== nextShadowRes) {
+        keyLight.shadow.map?.dispose();
+        keyLight.shadow.map = null;
+        keyLight.shadow.mapSize.set(nextShadowRes, nextShadowRes);
+      }
       keyLight.castShadow = nextProfile.shadows;
       renderer.shadowMap.needsUpdate = true;
 
@@ -639,7 +709,7 @@ export function AccentViewport({
           }
           customModel = loaded;
           loaded.applyPaint(getExteriorFinish(stateRef.current.paintId));
-          loaded.applyLights(stateRef.current.headlightsOn);
+          loaded.applyLights(stateRef.current.headlightsOn, stateRef.current.hazardsOn, 0);
           if (carModel) {
             carModel.root.visible = false;
           }
@@ -680,18 +750,41 @@ export function AccentViewport({
       requestRender();
     };
 
+    syncBuiltInIsolationRef.current = (partId: InteractivePartId | null) => {
+      if (carModel) {
+        carModel.setIsolatedPart(partId);
+        requestRender();
+      }
+    };
+
     focusCustomMeshRef.current = (meshKey: string) => {
       if (!customModel) return;
       const bounds = customModel.getPartWorldBounds(meshKey);
       if (!bounds) return;
-      const dist = Math.max(1.15, bounds.radius * 3.1);
+      const dist = Math.max(0.85, bounds.radius * 3.0);
       _desiredTarget.copy(bounds.center);
       _desiredCamPos.set(
         bounds.center.x + dist * 0.78,
-        Math.max(0.45, bounds.center.y + dist * 0.45),
+        Math.max(0.4, bounds.center.y + dist * 0.45),
         bounds.center.z + dist * 0.78,
       );
       targetFov = 35;
+      camTransitionActive = true;
+      requestRender();
+    };
+
+    focusBuiltInPartRef.current = (partId: InteractivePartId) => {
+      const rig = ensureCarModel();
+      const bounds = rig.getPartWorldBounds(partId);
+      if (!bounds) return;
+      const dist = Math.max(0.52, Math.min(2.6, bounds.radius * 2.85));
+      _desiredTarget.copy(bounds.center);
+      _desiredCamPos.set(
+        bounds.center.x + dist * 0.74,
+        Math.max(0.38, bounds.center.y + dist * 0.56),
+        bounds.center.z + dist * 0.76,
+      );
+      targetFov = 34;
       camTransitionActive = true;
       requestRender();
     };
@@ -712,13 +805,16 @@ export function AccentViewport({
         scene.fog.color.set(env.fogHex);
       }
       floorMat.color.set(env.floorHex);
-      floorMat.roughness = isDay ? 0.64 : 0.78;
-      floorMat.envMapIntensity = isDay ? 0.36 : 0.2;
-      plinthMat.color.set(isDay ? '#d6dce4' : '#0b0d12');
-      plinthMat.roughness = isDay ? 0.56 : 0.68;
-      plinthMat.envMapIntensity = isDay ? 0.34 : 0.22;
-      inlayMat.color.set(isDay ? '#9aa4b2' : '#2f3640');
-      inlayMat.envMapIntensity = isDay ? 0.5 : 0.35;
+      floorMat.roughness = isDay ? 0.36 : 0.3;
+      floorMat.clearcoat = isSoftwareGl ? 0 : isDay ? 0.32 : 0.38;
+      floorMat.envMapIntensity = isDay ? 0.62 : 0.54;
+      cycloramaMat.color.set(env.bgHex).lerp(new THREE.Color(env.floorHex), 0.35);
+      cycloramaMat.envMapIntensity = isDay ? 0.22 : 0.12;
+      plinthMat.color.set(isDay ? '#d6dce4' : '#0b0e14');
+      plinthMat.roughness = isDay ? 0.3 : 0.26;
+      plinthMat.envMapIntensity = isDay ? 0.68 : 0.58;
+      inlayMat.color.set(isDay ? '#9aa4b2' : '#38414e');
+      inlayMat.envMapIntensity = isDay ? 0.62 : 0.48;
       keyLight.color.set(env.keyColor);
       keyLight.intensity = env.keyIntensity;
       hemiLight.color.set(env.hemiSky);
@@ -727,6 +823,11 @@ export function AccentViewport({
       rimLight.color.set(env.rimColor);
       rimLight.intensity = env.rimIntensity;
       renderer.toneMappingExposure = env.exposure;
+      if (bloomPass) {
+        bloomPass.threshold = isDay ? 1.85 : 1.18;
+        bloomPass.strength = isDay ? 0.14 : 0.28;
+        bloomPass.radius = isDay ? 0.32 : 0.44;
+      }
     };
 
     applyMaterialsRef.current = (nextState: VehicleInteractiveState) => {
@@ -735,7 +836,7 @@ export function AccentViewport({
       carModel?.applyInterior(getInteriorFinish(nextState.interiorId));
       if (customModel) {
         customModel.applyPaint(paint);
-        customModel.applyLights(nextState.headlightsOn);
+        customModel.applyLights(nextState.headlightsOn, nextState.hazardsOn, 0);
       }
     };
 
@@ -775,7 +876,8 @@ export function AccentViewport({
     };
     const onControlChange = () => {
       controls.target.x = THREE.MathUtils.clamp(controls.target.x, -1.65, 1.65);
-      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.85);
+      // Raised upper Y clamp to 2.65m so elevated exploded roof/hood/engine layers frame cleanly
+      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.15, 2.65);
       controls.target.z = THREE.MathUtils.clamp(controls.target.z, -2.5, 2.5);
       requestRender();
     };
@@ -948,14 +1050,27 @@ export function AccentViewport({
     canvas.addEventListener('pointerleave', onPointerLeave);
 
     // =========================================================================
-    // ZERO-REACT-RERENDER 3D FLOATING CALLOUT PIN PROJECTION
+    // ZERO-REACT-RERENDER 3D CALLOUT PINS WITH OCCLUSION & COLLISION RESOLUTION
     // =========================================================================
+    const pinLayoutScratch: Array<{
+      slotIdx: number;
+      anchorX: number;
+      anchorY: number;
+      labelX: number;
+      labelY: number;
+      occluded: boolean;
+      partId: InteractivePartId;
+      label: string;
+      costHint: string;
+    }> = [];
+
     const updateCalloutPinsDom = () => {
       const bundledEnginePins =
         Boolean(customModel?.isBundledCar) &&
         (stateRef.current.bodyXray > 0.15 ||
           stateRef.current.engineExplode > 0.08 ||
-          stateRef.current.hoodOpen);
+          stateRef.current.hoodOpen ||
+          stateRef.current.sectionCut > 0.08);
       const showPins =
         stateRef.current.showCalloutPins &&
         carModel !== null &&
@@ -965,50 +1080,145 @@ export function AccentViewport({
       const h = container.clientHeight;
       const activePartId = selectedPartIdRef.current;
 
+      const marginTop = w < 640 ? 68 : 74;
+      const marginBottom = w < 640 ? 195 : 185;
+      const edgePad = w < 640 ? 84 : 104;
+      const checkOcclusion =
+        !isSoftwareGl &&
+        stateRef.current.bodyXray < 0.18 &&
+        stateRef.current.starkExplode < 0.08 &&
+        stateRef.current.sectionCut < 0.05 &&
+        (customModel !== null || carModel !== null);
+      const occluderMeshes = customModel
+        ? customModel.interactiveMeshes
+        : carModel
+          ? carModel.interactiveMeshes
+          : [];
+
+      pinLayoutScratch.length = 0;
+
       for (let i = 0; i < MAX_CALLOUT_PINS; i++) {
-        const el = pinContainerRefs.current[i];
-        if (!el) continue;
         const anchor = anchors[i];
-        if (!anchor || w <= 0 || h <= 0) {
-          el.style.opacity = '0';
-          el.style.pointerEvents = 'none';
-          pinPartIdsRef.current[i] = null;
-          continue;
-        }
+        if (!anchor || w <= 0 || h <= 0) continue;
 
         _projVec.copy(anchor.worldPos).project(camera);
-        if (_projVec.z > 1 || _projVec.z < -1) {
-          el.style.opacity = '0';
-          el.style.pointerEvents = 'none';
-          pinPartIdsRef.current[i] = null;
+        if (_projVec.z > 1 || _projVec.z < -1) continue;
+
+        const ax = (_projVec.x * 0.5 + 0.5) * w;
+        const ay = (-_projVec.y * 0.5 + 0.5) * h;
+        if (ax < 14 || ax > w - 14 || ay < marginTop - 8 || ay > h - marginBottom + 24) {
           continue;
         }
 
-        const sxRaw = (_projVec.x * 0.5 + 0.5) * w;
-        const sy = (-_projVec.y * 0.5 + 0.5) * h;
-        // Keep pins cleanly inside the unobstructed central viewport band
-        const marginTop = w < 640 ? 68 : 74;
-        const marginBottom = w < 640 ? 205 : 195;
-        if (sxRaw < 12 || sxRaw > w - 12 || sy < marginTop || sy > h - marginBottom) {
-          el.style.opacity = '0';
-          el.style.pointerEvents = 'none';
-          pinPartIdsRef.current[i] = null;
-          continue;
+        let occluded = false;
+        if (checkOcclusion && occluderMeshes.length > 0) {
+          _occDir.copy(anchor.worldPos).sub(camera.position);
+          const anchorDist = _occDir.length();
+          if (anchorDist > 0.25) {
+            _occDir.divideScalar(anchorDist);
+            _occRaycaster.set(camera.position, _occDir);
+            _occRaycaster.far = Math.max(0.1, anchorDist - 0.16);
+            const occHits = _occRaycaster.intersectObjects(occluderMeshes, false);
+            for (let hIdx = 0; hIdx < occHits.length; hIdx++) {
+              const hitObj = occHits[hIdx].object;
+              if (!isObjectVisibleInTree(hitObj)) continue;
+              if (hitObj.userData?.partId === anchor.partId) continue;
+              occluded = true;
+              break;
+            }
+          }
         }
-        const edgePad = w < 640 ? 96 : 112;
-        const sx = Math.min(Math.max(sxRaw, edgePad), Math.max(edgePad, w - edgePad));
 
-        pinPartIdsRef.current[i] = anchor.partId;
-        el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
-        el.style.opacity = '1';
+        pinLayoutScratch.push({
+          slotIdx: i,
+          anchorX: ax,
+          anchorY: ay,
+          labelX: Math.min(Math.max(ax, edgePad), Math.max(edgePad, w - edgePad)),
+          labelY: Math.min(Math.max(ay - 30, marginTop + 14), h - marginBottom - 16),
+          occluded,
+          partId: anchor.partId,
+          label: anchor.label,
+          costHint: anchor.costHint,
+        });
+      }
+
+      // Iterative 2D screen-space collision repulsion so callout badges NEVER overlap on mobile
+      const boxW = w < 640 ? 128 : 154;
+      const boxH = 34;
+      for (let iter = 0; iter < 5; iter++) {
+        for (let a = 0; a < pinLayoutScratch.length; a++) {
+          const pa = pinLayoutScratch[a];
+          for (let b = a + 1; b < pinLayoutScratch.length; b++) {
+            const pb = pinLayoutScratch[b];
+            const dx = pb.labelX - pa.labelX;
+            const dy = pb.labelY - pa.labelY;
+            const overlapX = boxW - Math.abs(dx);
+            const overlapY = boxH - Math.abs(dy);
+            if (overlapX > 0 && overlapY > 0) {
+              const pushY = (overlapY * 0.55 + 2) * (dy >= 0 ? 1 : -1);
+              pa.labelY -= pushY;
+              pb.labelY += pushY;
+              const pushX = Math.min(10, overlapX * 0.12) * (dx >= 0 ? 1 : -1);
+              pa.labelX -= pushX;
+              pb.labelX += pushX;
+            }
+          }
+          pa.labelX = Math.min(Math.max(pa.labelX, edgePad), Math.max(edgePad, w - edgePad));
+          pa.labelY = Math.min(Math.max(pa.labelY, marginTop + 14), h - marginBottom - 16);
+        }
+      }
+
+      const usedSlots = new Set<number>();
+      for (let p = 0; p < pinLayoutScratch.length; p++) {
+        const item = pinLayoutScratch[p];
+        const i = item.slotIdx;
+        usedSlots.add(i);
+        const el = pinContainerRefs.current[i];
+        const line = pinLineRefs.current[i];
+        const dot = pinDotRefs.current[i];
+        if (!el) continue;
+
+        const isActive = activePartId === item.partId;
+        const opacityVal = item.occluded && !isActive ? '0.28' : '1';
+
+        pinPartIdsRef.current[i] = item.partId;
+        el.style.transform = `translate3d(${Math.round(item.labelX)}px, ${Math.round(item.labelY)}px, 0) translate(-50%, -50%)`;
+        el.style.opacity = opacityVal;
         el.style.pointerEvents = 'auto';
-        el.dataset.active = activePartId === anchor.partId ? 'true' : 'false';
-        el.setAttribute('aria-label', `Inspect ${anchor.label} (${anchor.costHint})`);
+        el.dataset.active = isActive ? 'true' : 'false';
+        el.setAttribute('aria-label', `Inspect ${item.label} (${item.costHint})`);
 
         const lbl = pinLabelRefs.current[i];
-        if (lbl && lbl.textContent !== anchor.label) lbl.textContent = anchor.label;
+        if (lbl && lbl.textContent !== item.label) lbl.textContent = item.label;
         const cost = pinCostRefs.current[i];
-        if (cost && cost.textContent !== anchor.costHint) cost.textContent = anchor.costHint;
+        if (cost && cost.textContent !== item.costHint) cost.textContent = item.costHint;
+
+        if (line) {
+          line.setAttribute('x1', String(Math.round(item.anchorX)));
+          line.setAttribute('y1', String(Math.round(item.anchorY)));
+          line.setAttribute('x2', String(Math.round(item.labelX)));
+          line.setAttribute('y2', String(Math.round(item.labelY + 12)));
+          line.style.opacity = item.occluded && !isActive ? '0.22' : '0.72';
+        }
+        if (dot) {
+          dot.setAttribute('cx', String(Math.round(item.anchorX)));
+          dot.setAttribute('cy', String(Math.round(item.anchorY)));
+          dot.style.opacity = opacityVal;
+        }
+      }
+
+      for (let i = 0; i < MAX_CALLOUT_PINS; i++) {
+        if (usedSlots.has(i)) continue;
+        const el = pinContainerRefs.current[i];
+        const line = pinLineRefs.current[i];
+        const dot = pinDotRefs.current[i];
+        if (el) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        }
+        if (line) line.style.opacity = '0';
+        if (dot) dot.style.opacity = '0';
+        pinPartIdsRef.current[i] = null;
       }
     };
 
@@ -1108,6 +1318,19 @@ export function AccentViewport({
         // Soften ground contact shadow smoothly when car disassembles upward
         shadowPlaneMat.opacity = Math.max(0.18, 0.84 - stateRef.current.starkExplode * 0.56);
 
+        // Live 3D Architectural Section-Cut Plane synchronization
+        activeClipPlanes.length = 0;
+        if (stateRef.current.sectionCut > 0.01) {
+          if (stateRef.current.sectionAxis === 'z') {
+            sectionPlane.normal.set(0, 0, -1);
+            sectionPlane.constant = THREE.MathUtils.lerp(2.32, -2.2, stateRef.current.sectionCut);
+          } else {
+            sectionPlane.normal.set(0, -1, 0);
+            sectionPlane.constant = THREE.MathUtils.lerp(1.52, 0.18, stateRef.current.sectionCut);
+          }
+          activeClipPlanes.push(sectionPlane);
+        }
+
         if (customModel) {
           const autoEngineXray =
             (stateRef.current.engineExplode > 0.02 || stateRef.current.hoodOpen) &&
@@ -1120,7 +1343,16 @@ export function AccentViewport({
             (effectiveXray > 0.04 ||
               stateRef.current.engineExplode > 0.02 ||
               stateRef.current.hoodOpen ||
-              stateRef.current.starkExplode > 0.15);
+              stateRef.current.starkExplode > 0.15 ||
+              stateRef.current.sectionCut > 0.04);
+
+          customModel.setClippingPlanes(activeClipPlanes);
+          customModel.applyLights(
+            stateRef.current.headlightsOn,
+            stateRef.current.hazardsOn,
+            elapsed,
+          );
+          customModel.setSelectedPart(selectedCustomMeshKeyRef.current, elapsed);
 
           const customMoving = customModel.update(
             stateRef.current.starkExplode,
@@ -1134,6 +1366,11 @@ export function AccentViewport({
             const rig = ensureCarModel();
             rig.setEngineOnlyMode(true);
             rig.root.visible = true;
+            // Let engine bay remain unsliced when slicing exterior Z so internals reveal dramatically!
+            rig.setClippingPlanes(
+              stateRef.current.sectionAxis === 'y' ? activeClipPlanes : [],
+            );
+            rig.setSelectedPart(selectedPartIdRef.current, elapsed);
             const engMoving = rig.updateKinematics(
               stateRef.current,
               dt,
@@ -1148,6 +1385,8 @@ export function AccentViewport({
           const rig = ensureCarModel();
           rig.setEngineOnlyMode(false);
           rig.root.visible = true;
+          rig.setClippingPlanes(activeClipPlanes);
+          rig.setSelectedPart(selectedPartIdRef.current, elapsed);
           const kinematicsMoving = rig.updateKinematics(
             stateRef.current,
             dt,
@@ -1157,6 +1396,16 @@ export function AccentViewport({
           if (kinematicsMoving) {
             needsMoreFrames = true;
           }
+        }
+
+        // Keep pulsing active selection highlight & blinking hazards smoothly on hardware GPUs
+        if (
+          !isSoftwareGl &&
+          (stateRef.current.hazardsOn ||
+            selectedPartIdRef.current !== null ||
+            selectedCustomMeshKeyRef.current !== null)
+        ) {
+          needsMoreFrames = true;
         }
 
         const dampingChanged = controls.update();
@@ -1333,11 +1582,45 @@ export function AccentViewport({
         }}
       />
 
-      {/* Zero-Re-Render 3D-Projected Architectural Callout Pins */}
+      {/* Zero-Re-Render 3D-Projected Architectural Callout Pins with SVG Leader Lines */}
       <div
         className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
         aria-hidden="false"
       >
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          {Array.from({ length: MAX_CALLOUT_PINS }).map((_, idx) => (
+            <g key={idx}>
+              <line
+                ref={(el) => {
+                  pinLineRefs.current[idx] = el;
+                }}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="0"
+                stroke="rgba(255,255,255,0.65)"
+                strokeWidth="1"
+                style={{ opacity: 0 }}
+              />
+              <circle
+                ref={(el) => {
+                  pinDotRefs.current[idx] = el;
+                }}
+                cx="0"
+                cy="0"
+                r="3"
+                fill="#ffffff"
+                stroke="#0b0d11"
+                strokeWidth="1.2"
+                style={{ opacity: 0 }}
+              />
+            </g>
+          ))}
+        </svg>
+
         {Array.from({ length: MAX_CALLOUT_PINS }).map((_, idx) => (
           <button
             key={idx}
@@ -1351,9 +1634,9 @@ export function AccentViewport({
               if (partId) onInteractPartRef.current(partId);
             }}
             style={{ opacity: 0, pointerEvents: 'none', left: 0, top: 0 }}
-            className="group absolute flex flex-col items-center transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-white"
+            className="group absolute flex items-center transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-white"
           >
-            <div className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0b0d11]/94 px-2.5 py-1 text-left shadow-xl transition-colors group-hover:border-white/35 group-hover:bg-[#12161f] group-data-[active=true]:border-white/50 group-data-[active=true]:bg-[#002C5F]">
+            <div className="flex items-center gap-1.5 rounded-lg border border-white/16 bg-[#0b0d11]/95 px-2.5 py-1 text-left shadow-xl transition-colors group-hover:border-white/35 group-hover:bg-[#12161f] group-data-[active=true]:border-white/55 group-data-[active=true]:bg-[#002C5F]">
               <span
                 ref={(el) => {
                   pinLabelRefs.current[idx] = el;
@@ -1370,8 +1653,6 @@ export function AccentViewport({
                 className="whitespace-nowrap font-[family-name:var(--font-mono)] text-[10px] font-medium text-neutral-300 tabular-nums"
               />
             </div>
-            <span className="h-2.5 w-px bg-white/40" aria-hidden="true" />
-            <span className="h-1.5 w-1.5 rounded-full border border-white/80 bg-white" aria-hidden="true" />
           </button>
         ))}
       </div>

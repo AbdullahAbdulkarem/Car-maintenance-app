@@ -1,10 +1,11 @@
-import { Crosshair, Eye, EyeOff, Focus, Play, X } from 'lucide-react';
+import { Crosshair, Eye, EyeOff, Focus, Play, Wrench, X } from 'lucide-react';
 import { CameraPresetId, VehicleInteractiveState } from '../domain/accentSpecs';
 import { CustomPartInfo } from '../domain/customModelLogic';
 import {
   INTERACTIVE_PARTS_CATALOG,
   InteractivePartId,
 } from '../domain/interactiveComponents';
+import { findGuideForPart } from '../domain/maintenanceGuides';
 
 interface ComponentInspectorCardProps {
   partId: InteractivePartId | null;
@@ -12,8 +13,12 @@ interface ComponentInspectorCardProps {
   vehicleState: VehicleInteractiveState;
   isCustomIsolated?: boolean;
   isCustomHidden?: boolean;
+  isBuiltInIsolated?: boolean;
   onActuate: (partId: InteractivePartId) => void;
   onFocusCamera: (preset: CameraPresetId) => void;
+  onFocusBuiltInPart?: (partId: InteractivePartId) => void;
+  onToggleIsolateBuiltIn?: (partId: InteractivePartId) => void;
+  onStartMaintenanceGuide?: (guideId: string) => void;
   onFocusCustomMesh?: (meshKey: string) => void;
   onToggleIsolateCustom?: (meshKey: string) => void;
   onToggleHideCustom?: (meshKey: string) => void;
@@ -26,8 +31,12 @@ export function ComponentInspectorCard({
   vehicleState,
   isCustomIsolated = false,
   isCustomHidden = false,
+  isBuiltInIsolated = false,
   onActuate,
   onFocusCamera,
+  onFocusBuiltInPart,
+  onToggleIsolateBuiltIn,
+  onStartMaintenanceGuide,
   onFocusCustomMesh,
   onToggleIsolateCustom,
   onToggleHideCustom,
@@ -37,6 +46,7 @@ export function ComponentInspectorCard({
   const accentPart = effectiveAccentPartId
     ? INTERACTIVE_PARTS_CATALOG[effectiveAccentPartId]
     : null;
+  const matchingGuide = effectiveAccentPartId ? findGuideForPart(effectiveAccentPartId) : null;
 
   if (!accentPart && !customPart) return null;
 
@@ -145,18 +155,55 @@ export function ComponentInspectorCard({
 
               <button
                 type="button"
-                onClick={() => onFocusCamera(accentPart.focusCamera)}
+                onClick={() => onToggleIsolateBuiltIn?.(accentPart.id)}
+                data-testid="inspector-isolate-btn"
+                aria-pressed={isBuiltInIsolated}
+                title={isBuiltInIsolated ? 'Restore all parts' : 'Isolate part and ghost rest'}
+                className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white ${
+                  isBuiltInIsolated
+                    ? 'border-white/35 bg-white/15 text-white'
+                    : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isBuiltInIsolated ? 'Show All' : 'Isolate'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onFocusBuiltInPart
+                    ? onFocusBuiltInPart(accentPart.id)
+                    : onFocusCamera(accentPart.focusCamera)
+                }
                 aria-label="Focus camera on component"
                 title="Focus Camera"
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/[0.04] text-neutral-200 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
               >
                 <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Focus</span>
               </button>
             </>
           )
         )}
       </div>
+
+      {/* Direct Guided 3D Maintenance Procedure Launcher */}
+      {matchingGuide && onStartMaintenanceGuide && (
+        <button
+          type="button"
+          data-testid="inspector-start-guide-btn"
+          onClick={() => onStartMaintenanceGuide(matchingGuide.id)}
+          className="mt-2 flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl border border-white/14 bg-white/[0.04] px-3 text-left text-xs font-medium text-neutral-100 transition-colors hover:border-white/30 hover:bg-white/[0.08]"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Wrench className="h-3.5 w-3.5 shrink-0 text-neutral-300" aria-hidden="true" />
+            <span className="truncate">3D Guide: {matchingGuide.title}</span>
+          </span>
+          <span className="shrink-0 font-[family-name:var(--font-mono)] text-[10px] text-neutral-400">
+            {matchingGuide.steps.length} steps
+          </span>
+        </button>
+      )}
 
       {/* Custom GLB Geometry Metadata (clean hairline rows, zero nested boxes) */}
       {customPart && (

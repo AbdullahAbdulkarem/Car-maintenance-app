@@ -21,10 +21,14 @@ import {
   InteractivePartId,
 } from './domain/interactiveComponents';
 import { QualityMode, ResolvedQualityTier } from './domain/performanceProfile';
+import { MaintenanceGuideStep } from './domain/maintenanceGuides';
 import { CustomGlbSource } from './three/customGlbLoader';
 import { studioAudio } from './three/studioAudio';
 
 // Code-split secondary drawers & modals so initial mobile boot stays ultra-lean
+const MaintenanceDrawer = lazy(() =>
+  import('./components/MaintenanceDrawer').then((m) => ({ default: m.MaintenanceDrawer })),
+);
 const PhotoStudioDrawer = lazy(() =>
   import('./components/PhotoStudioDrawer').then((m) => ({ default: m.PhotoStudioDrawer })),
 );
@@ -44,7 +48,7 @@ const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
 
-type ActiveDrawer = 'none' | 'import' | 'photo' | 'audio' | 'chat';
+type ActiveDrawer = 'none' | 'service' | 'import' | 'photo' | 'audio' | 'chat';
 
 const DEFAULT_BUNDLED_SOURCE: CustomGlbSource = {
   url: BUNDLED_HYUNDAI_GLB_URL,
@@ -96,11 +100,17 @@ export default function App() {
   const [customError, setCustomError] = useState<string | null>(null);
   const [selectedCustomPart, setSelectedCustomPart] = useState<CustomPartInfo | null>(null);
   const [isolatedCustomMeshKey, setIsolatedCustomMeshKey] = useState<string | null>(null);
+  const [isolatedBuiltInPartId, setIsolatedBuiltInPartId] = useState<InteractivePartId | null>(null);
   const [hiddenCustomMeshKeys, setHiddenCustomMeshKeys] = useState<Set<string>>(() => new Set());
   const [focusCustomMeshReq, setFocusCustomMeshReq] = useState<{
     meshKey: string;
     nonce: number;
   } | null>(null);
+  const [focusBuiltInPartReq, setFocusBuiltInPartReq] = useState<{
+    partId: InteractivePartId;
+    nonce: number;
+  } | null>(null);
+  const [requestedGuideId, setRequestedGuideId] = useState<string | null>(null);
 
   const isBundledHyundaiActive =
     customModelSource !== null &&
@@ -320,12 +330,23 @@ export default function App() {
     setIsolatedCustomMeshKey((prev) => (prev === meshKey ? null : meshKey));
   }, []);
 
+  const handleToggleIsolateBuiltInPart = useCallback((partId: InteractivePartId) => {
+    studioAudio.playDetentClick();
+    setIsolatedBuiltInPartId((prev) => (prev === partId ? null : partId));
+  }, []);
+
+  const handleFocusBuiltInPart = useCallback((partId: InteractivePartId) => {
+    studioAudio.playDetentClick();
+    setFocusBuiltInPartReq((prev) => ({ partId, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
+
   const handleResetAll = useCallback(() => {
     studioAudio.playDetentClick();
     setVehicleState(INITIAL_VEHICLE_STATE);
     setSelectedPartId(null);
     setSelectedCustomPart(null);
     setIsolatedCustomMeshKey(null);
+    setIsolatedBuiltInPartId(null);
     setHiddenCustomMeshKeys(new Set());
     setActiveCamera('hero-front');
     setCameraTriggerNonce((n) => n + 1);
@@ -377,8 +398,27 @@ export default function App() {
     }
   }, []);
 
+  const handleApplyGuideStep = useCallback(
+    (step: MaintenanceGuideStep) => {
+      updateVehicleState(step.statePatch);
+      selectCamera(step.cameraPreset);
+      setSelectedCustomPart(null);
+      setSelectedPartId(step.partId);
+    },
+    [selectCamera, updateVehicleState],
+  );
+
+  const handleStartMaintenanceGuide = useCallback(
+    (guideId: string) => {
+      setRequestedGuideId(guideId);
+      handleSelectDrawer('service');
+    },
+    [handleSelectDrawer],
+  );
+
   const navItems: Array<{ id: ActiveDrawer; label: string; shortLabel: string }> = [
     { id: 'none', label: 'Studio', shortLabel: 'Studio' },
+    { id: 'service', label: 'Service', shortLabel: 'Service' },
     { id: 'photo', label: 'Photo', shortLabel: 'Photo' },
     { id: 'audio', label: 'Audio', shortLabel: 'Audio' },
     { id: 'chat', label: 'Specialist', shortLabel: 'Ask' },
@@ -391,6 +431,7 @@ export default function App() {
         starkExplode: 0,
         engineExplode: 0,
         bodyXray: 0,
+        sectionCut: 0,
         frontBumperOpen: false,
         rearBumperOpen: false,
         hoodOpen: false,
@@ -511,6 +552,9 @@ export default function App() {
           hiddenCustomMeshKeys={hiddenCustomMeshKeys}
           focusCustomMeshReq={focusCustomMeshReq}
           selectedPartId={selectedPartId}
+          selectedCustomMeshKey={selectedCustomPart?.meshKey ?? null}
+          isolatedBuiltInPartId={isolatedBuiltInPartId}
+          focusBuiltInPartReq={focusBuiltInPartReq}
           onInteractPart={handleInteractPart}
           onSelectCustomPart={handleSelectCustomPart}
           onClearSelectedPart={() => {
@@ -539,8 +583,12 @@ export default function App() {
           isCustomHidden={
             selectedCustomPart !== null && hiddenCustomMeshKeys.has(selectedCustomPart.meshKey)
           }
+          isBuiltInIsolated={selectedPartId !== null && isolatedBuiltInPartId === selectedPartId}
           onActuate={handleInteractPart}
           onFocusCamera={selectCamera}
+          onFocusBuiltInPart={handleFocusBuiltInPart}
+          onToggleIsolateBuiltIn={handleToggleIsolateBuiltInPart}
+          onStartMaintenanceGuide={handleStartMaintenanceGuide}
           onFocusCustomMesh={(meshKey) =>
             setFocusCustomMeshReq((prev) => ({ meshKey, nonce: (prev?.nonce ?? 0) + 1 }))
           }
@@ -549,6 +597,7 @@ export default function App() {
           onClose={() => {
             setSelectedPartId(null);
             setSelectedCustomPart(null);
+            setIsolatedBuiltInPartId(null);
           }}
         />
       )}
@@ -558,14 +607,19 @@ export default function App() {
         state={vehicleState}
         resolvedQuality={resolvedQuality}
         customSummary={isExternalCustomModel ? customSummary : null}
+        isBundledHyundai={isBundledHyundaiActive}
         activeCamera={activeCamera}
         selectedPartId={selectedPartId}
         collapsed={dockCollapsed}
-        rightDrawerOpen={activeDrawer === 'import'}
+        rightDrawerOpen={activeDrawer !== 'none'}
         onSetCollapsed={setDockCollapsed}
         onUpdateState={updateVehicleState}
         onSelectCamera={selectCamera}
         onInspectPart={handleInspectPartFromDock}
+        onSwitchChassisMode={(mode) => {
+          if (mode === 'glb') handleUseBundledHyundaiModel();
+          else handleUseBuiltInModel();
+        }}
         onOpenSettings={() => {
           studioAudio.playDetentClick();
           setSettingsOpen(true);
@@ -575,6 +629,15 @@ export default function App() {
 
       {/* Code-Split Contextual Slide-Over Drawers & Modals */}
       <Suspense fallback={null}>
+        {mountedDrawers.has('service') && (
+          <MaintenanceDrawer
+            open={activeDrawer === 'service'}
+            initialGuideId={requestedGuideId}
+            onClose={() => handleSelectDrawer('none')}
+            onApplyGuideStep={handleApplyGuideStep}
+          />
+        )}
+
         {mountedDrawers.has('import') && (
           <ModelImportDrawer
             open={activeDrawer === 'import'}

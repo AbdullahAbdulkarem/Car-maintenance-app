@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { InteractivePartId } from '../domain/interactiveComponents';
+import { createBeveledBoxGeometry, createHelicalSpringGeometry } from './cadHelpers';
 import { CarTextureBundle } from './carTextures';
 
 export interface EngineInternalsDeps {
@@ -310,14 +311,17 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   const valveCover = new THREE.Group();
   group.add(valveCover);
 
-  const vcShell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.41, 0.048, 0.23)), mats.castAlum);
+  const vcShell = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.41, 0.048, 0.23, 0.02, 0.008)),
+    mats.castAlum,
+  );
   vcShell.position.set(0, 0.112, 0);
   valveCover.add(vcShell);
 
-  // Twin sculpted overhead camshaft gallery ridges on top of valve cover
+  // Twin sculpted beveled overhead camshaft gallery ridges on top of valve cover
   for (const rz of [-0.068, 0.068]) {
     const camRidge = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.395, 0.024, 0.066)),
+      trackGeo(createBeveledBoxGeometry(0.395, 0.026, 0.068, 0.014, 0.006)),
       castAlumRibbedMat,
     );
     camRidge.position.set(0, 0.142, rz);
@@ -338,7 +342,10 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   }
 
   // Molded Viton Green Perimeter Gasket Seal
-  const vcGasket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.416, 0.01, 0.236)), gasketGreenMat);
+  const vcGasket = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.416, 0.01, 0.236, 0.02, 0.003)),
+    gasketGreenMat,
+  );
   vcGasket.position.set(0, 0.084, 0);
   valveCover.add(vcGasket);
 
@@ -438,24 +445,26 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   registerInteractive(camshafts, 'camshafts-timing');
 
   // =========================================================================
-  // LAYER 3: 16-VALVE CNC-DECKED CYLINDER HEAD, COILED SPRINGS & MLS HEAD GASKET
+  // LAYER 3: 16-VALVE CNC-DECKED CYLINDER HEAD, TRUE 3D HELICAL VALVE SPRINGS & LIVE VALVES
   // =========================================================================
   const cylinderHead = new THREE.Group();
   cylinderHead.visible = false;
   group.add(cylinderHead);
 
-  // Multi-material BoxGeometry: +X, -X, +Y (CNC deck), -Y (combustion deck), +Z, -Z
-  const headMaterials = [
-    mats.castAlum,
-    mats.castAlum,
-    headDeckMat,
-    headDeckMat,
+  // Beveled CAD aluminum cylinder head casting + machined CNC upper/lower deck plates
+  const headCasting = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.415, 0.066, 0.235, 0.018, 0.007)),
     castAlumRibbedMat,
-    castAlumRibbedMat,
-  ];
-  const headCasting = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.415, 0.068, 0.235)), headMaterials);
+  );
   headCasting.position.set(0, 0.046, 0);
   cylinderHead.add(headCasting);
+
+  const headDeckPlate = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.398, 0.004, 0.218)),
+    headDeckMat,
+  );
+  headDeckPlate.position.set(0, 0.079, 0);
+  cylinderHead.add(headDeckPlate);
 
   // 4 Machined Side Exhaust/Intake Port Flanges along front & rear of head casting
   const portFlangeGeo = trackGeo(new THREE.CylinderGeometry(0.021, 0.021, 0.016, 14));
@@ -482,46 +491,85 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   mlsGasket.position.set(0, 0.008, 0);
   cylinderHead.add(mlsGasket);
 
-  // 16 Helical Coiled Steel Valve Springs + Titanium Retainers + Valve Stems
-  const springGeo = trackGeo(new THREE.CylinderGeometry(0.0125, 0.0125, 0.028, 14));
-  const retainerGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.005, 14));
-  const stemTipGeo = trackGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.008, 10));
+  // 16 TRUE 3D Helical TubeGeometry Valve Springs + Titanium Retainers + Live Reciprocating Valves!
+  // Firing order 1-3-4-2 cam phases (in cam radians, 4-stroke cycle = 2*PI cam rev)
+  const firingCamOffsets = [0, Math.PI * 1.5, Math.PI * 0.5, Math.PI];
+  const helicalValveSpringGeo = trackGeo(createHelicalSpringGeometry(0.0112, 0.028, 5, 0.0021, 32, 6));
+  const retainerGeo = trackGeo(new THREE.CylinderGeometry(0.0135, 0.0125, 0.0045, 14));
+  const stemTipGeo = trackGeo(new THREE.CylinderGeometry(0.0036, 0.0036, 0.068, 8));
+  const valveHeadGeo = trackGeo(new THREE.CylinderGeometry(0.013, 0.009, 0.004, 14));
+
+  const animatedValves: Array<{
+    spring: THREE.Mesh;
+    movingParts: THREE.Group;
+    baseY: number;
+    camPhase: number;
+  }> = [];
+
   for (let cyl = 0; cyl < 4; cyl++) {
     const cx = -0.135 + cyl * 0.09;
     for (const vx of [-0.018, 0.018]) {
       for (const vz of [-0.044, 0.044]) {
-        const spring = new THREE.Mesh(springGeo, valveSpringMat);
-        spring.position.set(cx + vx, 0.093, vz);
+        const isIntake = vz > 0;
+        const camPhase = firingCamOffsets[cyl] + (isIntake ? 0.85 : -0.85);
+
+        // Coiled 3D spring anchored at bottom seat (y = 0.080) so scaling Y compresses downward accurately
+        const spring = new THREE.Mesh(helicalValveSpringGeo, valveSpringMat);
+        spring.position.set(cx + vx, 0.08, vz);
         cylinderHead.add(spring);
 
+        const movingParts = new THREE.Group();
+        movingParts.position.set(cx + vx, 0.108, vz);
+        cylinderHead.add(movingParts);
+
         const ret = new THREE.Mesh(retainerGeo, honedSteelMat);
-        ret.position.set(cx + vx, 0.108, vz);
-        cylinderHead.add(ret);
+        movingParts.add(ret);
 
         const stem = new THREE.Mesh(stemTipGeo, forgedSteelMat);
-        stem.position.set(cx + vx, 0.112, vz);
-        cylinderHead.add(stem);
+        stem.position.y = -0.032;
+        movingParts.add(stem);
+
+        // Visible poppet valve head protruding under the cylinder head combustion deck when open!
+        const valveHead = new THREE.Mesh(valveHeadGeo, honedSteelMat);
+        valveHead.position.y = -0.095;
+        movingParts.add(valveHead);
+
+        animatedValves.push({
+          spring,
+          movingParts,
+          baseY: 0.108,
+          camPhase,
+        });
       }
     }
   }
   registerInteractive(cylinderHead, 'cylinder-head');
 
   // =========================================================================
-  // LAYER 4: 4× FORGED PISTONS (VALVE RELIEFS + GRAPHITE SKIRT), RINGS & H-BEAM RODS
+  // LAYER 4: 4× FORGED PISTONS & TRUE SLIDER-CRANK ARTICULATED H-BEAM CONNECTING RODS
   // =========================================================================
   const pistonsRods = new THREE.Group();
   pistonsRods.visible = false;
   group.add(pistonsRods);
 
-  const pistonAssemblies: Array<{ group: THREE.Group; phase: number; baseY: number }> = [];
-  const pistonCrownGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.0355, 0.044, 24));
+  // Exact kinematic constants matching crankshaft throw radius & wrist-to-journal rod length!
+  const CRANK_RADIUS = 0.026;
+  const ROD_LENGTH = 0.096;
+  const CRANK_CENTER_Y = -0.105;
+
+  const pistonAssemblies: Array<{
+    pistonGroup: THREE.Group;
+    rodPivot: THREE.Group;
+    phase: number;
+  }> = [];
+  const pistonCrownGeo = trackGeo(new THREE.CylinderGeometry(0.0355, 0.035, 0.044, 24));
   const pistonMats = [pistonSkirtMat, pistonCrownMat, forgedSteelMat];
-  const pistonRingGeo = trackGeo(new THREE.TorusGeometry(0.0366, 0.0017, 6, 24));
+  const pistonRingGeo = trackGeo(new THREE.TorusGeometry(0.0362, 0.0016, 6, 24));
   pistonRingGeo.rotateX(Math.PI / 2);
 
-  // Sculpted H-Beam Connecting Rod: outer flanges + recessed central web + bronze wrist bushing + split cap + rod bolts
-  const rodFlangeGeo = trackGeo(new THREE.BoxGeometry(0.005, 0.092, 0.018));
-  const rodWebGeo = trackGeo(new THREE.BoxGeometry(0.011, 0.086, 0.008));
+  // Sculpted H-Beam Connecting Rod mounted inside rodPivot (origin = wrist pin at 0, big-end at y = -ROD_LENGTH)
+  const rodFlangeGeo = trackGeo(new THREE.BoxGeometry(0.005, ROD_LENGTH - 0.008, 0.017));
+  const rodWebGeo = trackGeo(new THREE.BoxGeometry(0.011, ROD_LENGTH - 0.012, 0.0075));
   const wristPinGeo = trackGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.062, 14));
   wristPinGeo.rotateZ(Math.PI / 2);
   const wristBushGeo = trackGeo(new THREE.CylinderGeometry(0.0115, 0.0115, 0.02, 14));
@@ -535,20 +583,21 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   // Inline-4 flat-plane firing phase: Cylinders 1 & 4 move together, 2 & 3 opposite (180 deg)
   const phases = [0, Math.PI, Math.PI, 0];
   for (let c = 0; c < 4; c++) {
-    const pGroup = new THREE.Group();
     const px = -0.135 + c * 0.09;
-    pGroup.position.set(px, 0.0, 0);
+    const pGroup = new THREE.Group();
+    pGroup.position.set(px, CRANK_CENTER_Y + ROD_LENGTH, 0);
     pistonsRods.add(pGroup);
 
+    // Piston crown sits above wrist pin origin (y = 0 is the exact wrist pin centerline!)
     const crown = new THREE.Mesh(pistonCrownGeo, pistonMats);
-    crown.position.y = 0.035;
+    crown.position.y = 0.018;
     pGroup.add(crown);
 
     // 3 Distinct Metallic Piston Rings (Chrome top compression, dark iron scraper, bronze/steel oil ring)
     const ringSpecs: Array<[number, THREE.Material]> = [
-      [0.049, honedSteelMat],
-      [0.042, mats.darkSteel],
-      [0.035, mats.brass],
+      [0.032, honedSteelMat],
+      [0.025, mats.darkSteel],
+      [0.018, mats.brass],
     ];
     for (const [ry, rMat] of ringSpecs) {
       const ring = new THREE.Mesh(pistonRingGeo, rMat);
@@ -556,61 +605,104 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
       pGroup.add(ring);
     }
 
-    // Polished Steel Wrist Pin + Bronze Small-End Bushing
+    // Polished Steel Wrist Pin + Bronze Small-End Bushing at local (0, 0, 0)
     const wristPin = new THREE.Mesh(wristPinGeo, honedSteelMat);
-    wristPin.position.y = 0.018;
     pGroup.add(wristPin);
     const wristBush = new THREE.Mesh(wristBushGeo, mats.brass);
-    wristBush.position.y = 0.018;
     pGroup.add(wristBush);
 
-    // Forged H-Beam Connecting Rod (twin side rails + central web)
+    // Independent Rod Pivot swinging around wrist pin (stays locked to spinning crank throw!)
+    const rodPivot = new THREE.Group();
+    pGroup.add(rodPivot);
+
     for (const rx of [-0.006, 0.006]) {
       const flange = new THREE.Mesh(rodFlangeGeo, forgedSteelMat);
-      flange.position.set(rx, -0.028, 0);
-      pGroup.add(flange);
+      flange.position.set(rx, -ROD_LENGTH * 0.5, 0);
+      rodPivot.add(flange);
     }
     const web = new THREE.Mesh(rodWebGeo, mats.darkSteel);
-    web.position.y = -0.028;
-    pGroup.add(web);
+    web.position.y = -ROD_LENGTH * 0.5;
+    rodPivot.add(web);
 
-    // Big-End Bearing Housing, Babbitt Bearing Insert & Twin ARP-style Cap Bolts
+    // Big-End Bearing Housing, Babbitt Bearing Insert & Twin ARP-style Cap Bolts at y = -ROD_LENGTH
     const bigEnd = new THREE.Mesh(bigEndGeo, forgedSteelMat);
-    bigEnd.position.y = -0.078;
-    pGroup.add(bigEnd);
+    bigEnd.position.y = -ROD_LENGTH;
+    rodPivot.add(bigEnd);
     const bearingInsert = new THREE.Mesh(bearingShellGeo, mats.copper);
-    bearingInsert.position.y = -0.078;
-    pGroup.add(bearingInsert);
+    bearingInsert.position.y = -ROD_LENGTH;
+    rodPivot.add(bearingInsert);
 
     for (const bz of [-0.021, 0.021]) {
       const rBolt = new THREE.Mesh(rodBoltGeo, honedSteelMat);
-      rBolt.position.set(0, -0.078, bz);
-      pGroup.add(rBolt);
+      rBolt.position.set(0, -ROD_LENGTH, bz);
+      rodPivot.add(rBolt);
     }
 
-    pistonAssemblies.push({ group: pGroup, phase: phases[c], baseY: 0 });
+    pistonAssemblies.push({ pistonGroup: pGroup, rodPivot, phase: phases[c] });
   }
   registerInteractive(pistonsRods, 'pistons-rods');
 
   // =========================================================================
-  // LAYER 5: OPEN-DECK DIE-CAST ENGINE BLOCK, 45° HONED BORES & IVT TRANSAXLE
+  // LAYER 5: TRUE HOLLOW OPEN-DECK 4-BORE DIE-CAST ENGINE BLOCK & DEEP HONED SLEEVES
   // =========================================================================
   const blockCore = new THREE.Group();
   group.add(blockCore);
 
-  const blockMaterials = [
-    castAlumRibbedMat,
-    castAlumRibbedMat,
-    blockDeckMat,
-    mats.castAlum,
-    castAlumRibbedMat,
-    castAlumRibbedMat,
-  ];
-  const cylBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.175, 0.245)), blockMaterials);
-  cylBlock.position.set(0, -0.028, 0);
+  // Build an authentic HOLLOW 4-bore open-deck block by cutting 4 circular cylinder holes through an extruded block!
+  const blockW = 0.42;
+  const blockD = 0.242;
+  const blockH = 0.168;
+  const br = 0.016;
+  const blockShape = new THREE.Shape();
+  blockShape.moveTo(-blockW / 2 + br, -blockD / 2);
+  blockShape.lineTo(blockW / 2 - br, -blockD / 2);
+  blockShape.quadraticCurveTo(blockW / 2, -blockD / 2, blockW / 2, -blockD / 2 + br);
+  blockShape.lineTo(blockW / 2, blockD / 2 - br);
+  blockShape.quadraticCurveTo(blockW / 2, blockD / 2, blockW / 2 - br, blockD / 2);
+  blockShape.lineTo(-blockW / 2 + br, blockD / 2);
+  blockShape.quadraticCurveTo(-blockW / 2, blockD / 2, -blockW / 2, blockD / 2 - br);
+  blockShape.lineTo(-blockW / 2, -blockD / 2 + br);
+  blockShape.quadraticCurveTo(-blockW / 2, -blockD / 2, -blockW / 2 + br, -blockD / 2);
+
+  for (let c = 0; c < 4; c++) {
+    const bx = -0.135 + c * 0.09;
+    const hole = new THREE.Path();
+    hole.absarc(bx, 0, 0.0395, 0, Math.PI * 2, true);
+    blockShape.holes.push(hole);
+  }
+
+  const hollowBlockGeo = trackGeo(
+    new THREE.ExtrudeGeometry(blockShape, {
+      depth: blockH,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 2,
+      curveSegments: 20,
+    }),
+  );
+  // Rotate so extrusion runs vertically from y = -0.112 up to y = +0.056 (real hollow bores!)
+  hollowBlockGeo.rotateX(Math.PI / 2);
+  hollowBlockGeo.translate(0, 0.056, 0);
+  const cylBlock = new THREE.Mesh(hollowBlockGeo, [blockDeckMat, castAlumRibbedMat]);
   blockCore.add(cylBlock);
 
-  // 4 Brass Freeze Plugs along side of engine block + Spin-On Hyundai Blue Oil Filter!
+  // 4 Deep 128mm 45° Cross-Honed Steel Cylinder Bore Sleeves extending down inside the hollow block!
+  const deepSleeveLipGeo = trackGeo(new THREE.TorusGeometry(0.0392, 0.0028, 8, 28));
+  deepSleeveLipGeo.rotateX(Math.PI / 2);
+  const deepBoreWallGeo = trackGeo(new THREE.CylinderGeometry(0.0385, 0.0385, 0.138, 24, 1, true));
+  for (let c = 0; c < 4; c++) {
+    const bx = -0.135 + c * 0.09;
+    const lip = new THREE.Mesh(deepSleeveLipGeo, honedSteelMat);
+    lip.position.set(bx, 0.06, 0);
+    blockCore.add(lip);
+
+    const honedWall = new THREE.Mesh(deepBoreWallGeo, cylinderHoneMat);
+    honedWall.position.set(bx, -0.012, 0);
+    blockCore.add(honedWall);
+  }
+
+  // 3 Brass Freeze Plugs along side of engine block + Spin-On Hyundai Blue Oil Filter!
   const freezePlugGeo = trackGeo(new THREE.CylinderGeometry(0.017, 0.017, 0.008, 16));
   freezePlugGeo.rotateX(Math.PI / 2);
   for (let fp = 0; fp < 3; fp++) {
@@ -626,28 +718,9 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   oilFilter.position.set(0.11, -0.078, 0.155);
   blockCore.add(oilFilter);
 
-  // 4 Gleaming 45° Cross-Honed Steel Cylinder Bore Liners on Open-Deck Block Top
-  const boreSleeveGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.018, 24, 1, false));
-  const boreWallGeo = trackGeo(new THREE.CylinderGeometry(0.034, 0.034, 0.022, 24, 1, true));
-  const boreDepthGeo = trackGeo(new THREE.CylinderGeometry(0.033, 0.033, 0.012, 20));
-  for (let c = 0; c < 4; c++) {
-    const bx = -0.135 + c * 0.09;
-    const sleeve = new THREE.Mesh(boreSleeveGeo, honedSteelMat);
-    sleeve.position.set(bx, 0.061, 0);
-    blockCore.add(sleeve);
-
-    const honedWall = new THREE.Mesh(boreWallGeo, cylinderHoneMat);
-    honedWall.position.set(bx, 0.062, 0);
-    blockCore.add(honedWall);
-
-    const boreFloor = new THREE.Mesh(boreDepthGeo, mats.matteTrim);
-    boreFloor.position.set(bx, 0.056, 0);
-    blockCore.add(boreFloor);
-  }
-
-  // Ribbed Die-Cast Timing Chain Cover + Front Crankshaft Oil Seal
+  // Ribbed Beveled Die-Cast Timing Chain Cover + Front Crankshaft Oil Seal
   const timingCover = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.058, 0.25, 0.22)),
+    trackGeo(createBeveledBoxGeometry(0.058, 0.25, 0.22, 0.018, 0.006)),
     castAlumRibbedMat,
   );
   timingCover.position.set(-0.23, 0.01, 0.01);
@@ -717,6 +790,14 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   flywheel.position.set(0.225, 0, 0);
   crankSpinPivot.add(flywheel);
 
+  // Lower Crankshaft Timing Chain Sprocket at front (-X) end of crankshaft
+  const crankSprocket = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 18)).rotateZ(Math.PI / 2),
+    cvvtPhaserRimMat,
+  );
+  crankSprocket.position.set(-0.205, 0, 0);
+  crankSpinPivot.add(crankSprocket);
+
   const flywheelRing = new THREE.Mesh(
     trackGeo(new THREE.TorusGeometry(0.099, 0.0055, 8, 32)),
     timingChainMat,
@@ -727,21 +808,29 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
   registerInteractive(crankshaft, 'crankshaft-assembly');
 
   // =========================================================================
-  // LAYER 7: STAMPED RIBBED STEEL OIL SUMP PAN, WIRE-MESH PICKUP STRAINER & BRASS PLUG
+  // LAYER 7: CONTOURED BEVELED OIL SUMP PAN, DEEP WELL, PICKUP STRAINER & BRASS PLUG
   // =========================================================================
   const oilSump = new THREE.Group();
   oilSump.visible = false;
   group.add(oilSump);
 
-  const sumpBasin = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.39, 0.072, 0.225)),
+  const sumpUpper = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.39, 0.044, 0.225, 0.024, 0.008)),
     stampedSumpMat,
   );
-  sumpBasin.position.set(0, -0.16, 0);
-  oilSump.add(sumpBasin);
+  sumpUpper.position.set(0, -0.146, 0);
+  oilSump.add(sumpUpper);
+
+  // Offset deep oil sump reservoir basin at passenger/drain side (authentic Smartstream G1.6 sump profile)
+  const sumpDeepWell = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.22, 0.042, 0.195, 0.026, 0.009)),
+    stampedSumpMat,
+  );
+  sumpDeepWell.position.set(0.06, -0.178, 0);
+  oilSump.add(sumpDeepWell);
 
   const sumpFlange = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.418, 0.01, 0.248)),
+    trackGeo(createBeveledBoxGeometry(0.418, 0.01, 0.248, 0.022, 0.003)),
     stampedSumpMat,
   );
   sumpFlange.position.set(0, -0.122, 0);
@@ -845,14 +934,38 @@ export function buildSmartstreamEngineInternals(deps: EngineInternalsDeps): Engi
       0,
     );
 
-    // Live mechanical animation when engine is running!
+    // Live mechanical animation when engine is running (exact slider-crank + 1-3-4-2 cam valves + chain scroll)!
     if (showInternals) {
       crankSpinPivot.rotation.x = crankAngle;
+      const camAngle = crankAngle * 0.5;
       for (const cam of camShaftPivots) {
-        cam.rotation.x = crankAngle * 0.5; // 4-stroke camshafts spin at 1/2 crank speed!
+        cam.rotation.x = camAngle; // 4-stroke camshafts spin at 1/2 crank speed!
       }
-      for (const p of pistonAssemblies) {
-        p.group.position.y = p.baseY + Math.sin(crankAngle + p.phase) * 0.024;
+
+      // Live steel roller timing chain UV scroll synchronized to crankshaft rotation
+      const chainScroll = (crankAngle * 0.35) % 1;
+      tex.timingChainAlbedo.offset.x = chainScroll;
+      tex.timingChainBump.offset.x = chainScroll;
+
+      // Exact slider-crank kinematics: every rod big-end stays physically locked to its crank throw!
+      for (let i = 0; i < pistonAssemblies.length; i++) {
+        const p = pistonAssemblies[i];
+        const theta = crankAngle + p.phase;
+        const pinY = CRANK_CENTER_Y + CRANK_RADIUS * Math.cos(theta);
+        const pinZ = CRANK_RADIUS * Math.sin(theta);
+        const wristY = pinY + Math.sqrt(Math.max(0.0001, ROD_LENGTH * ROD_LENGTH - pinZ * pinZ));
+        p.pistonGroup.position.y = wristY;
+        p.rodPivot.rotation.x = Math.atan2(-pinZ, wristY - pinY);
+      }
+
+      // Live 16-valve cam-driven reciprocation & helical coil spring compression (firing order 1-3-4-2)
+      for (let v = 0; v < animatedValves.length; v++) {
+        const va = animatedValves[v];
+        const lobePulse = Math.max(0, Math.sin(camAngle + va.camPhase));
+        // Sharp cam lobe profile (fourth power opens valve cleanly for ~90 deg of cam rotation)
+        const lift = lobePulse * lobePulse * lobePulse * lobePulse * 0.0095;
+        va.movingParts.position.y = va.baseY - lift;
+        va.spring.scale.y = Math.max(0.62, 1 - lift / 0.028);
       }
     }
   };
