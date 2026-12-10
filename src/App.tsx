@@ -720,7 +720,19 @@ export default function App() {
         )}
       </Suspense>
 
-      {/* Native Android APK OTA Update Ready Banner */}
+      {/* Subtle Non-Blocking Auto-Update Progress on Native Android APK */}
+      {updater.isNativeApk && updater.status === 'downloading' && !androidModalOpen && (
+        <div
+          role="status"
+          className="fixed top-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-white/15 bg-[#0b0d11]/95 px-3.5 py-2 text-xs text-neutral-200 shadow-2xl"
+        >
+          <span className="whitespace-nowrap">
+            Updating to {updater.remoteRelease?.version || 'latest'}…
+          </span>
+        </div>
+      )}
+
+      {/* Native Android APK OTA Update Ready Banner (manual check fallback) */}
       {updater.pendingBundleId && updater.status === 'ready-to-apply' && !androidModalOpen && (
         <div
           role="status"

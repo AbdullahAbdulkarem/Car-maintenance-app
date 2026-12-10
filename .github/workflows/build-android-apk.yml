@@ -39,9 +39,9 @@ jobs:
           SHORT_SHA=$(git rev-parse --short HEAD)
           RUN_NUM=${{ github.run_number }}
           PATCH_NUM=$((10 + RUN_NUM))
-          VERSION="2.0.${PATCH_NUM}-${SHORT_SHA}"
-          VERSION_NAME="2.0.${PATCH_NUM}"
-          VERSION_CODE=$((100 + RUN_NUM))
+          VERSION="2.1.${PATCH_NUM}-${SHORT_SHA}"
+          VERSION_NAME="2.1.${PATCH_NUM}"
+          VERSION_CODE=$((200 + RUN_NUM))
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"

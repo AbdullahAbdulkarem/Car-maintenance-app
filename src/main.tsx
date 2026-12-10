@@ -18,6 +18,12 @@ if (Capacitor.isNativePlatform()) {
       })
       .catch(() => {});
   }
+  if ('caches' in window) {
+    window.caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))))
+      .catch(() => {});
+  }
 } else {
   registerSW({
     immediate: true,
