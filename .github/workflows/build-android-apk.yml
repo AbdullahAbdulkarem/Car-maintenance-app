@@ -56,15 +56,44 @@ jobs:
       - name: Package OTA web-bundle.zip for instant in-APK auto-updates
         run: |
           (cd dist && zip -qr ../web-bundle.zip .)
+          BUNDLE_SHA256=$(sha256sum web-bundle.zip | awk '{print $1}')
           cat <<EOF > update-manifest.json
           {
             "version": "${{ steps.meta.outputs.version }}",
             "versionCode": ${{ steps.meta.outputs.version_code }},
+            "checksum": "${BUNDLE_SHA256}",
             "bundleUrl": "https://github.com/${{ github.repository }}/releases/download/latest-apk/web-bundle.zip",
             "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest-apk/Hyundai-Accent-3D-Studio.apk",
             "builtAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
           }
           EOF
+          node -e '
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const { execFileSync } = require("child_process");
+            const manifest = JSON.parse(fs.readFileSync("update-manifest.json", "utf8"));
+            const zipBytes = fs.readFileSync("web-bundle.zip");
+            const actualSha = crypto.createHash("sha256").update(zipBytes).digest("hex");
+            if (manifest.checksum !== actualSha || !/^[a-f0-9]{64}$/.test(manifest.checksum)) {
+              throw new Error("OTA manifest SHA-256 mismatch: " + manifest.checksum + " vs " + actualSha);
+            }
+            if (!manifest.bundleUrl.startsWith("https://")) {
+              throw new Error("OTA bundleUrl must be HTTPS");
+            }
+            const entries = execFileSync("unzip", ["-Z1", "web-bundle.zip"], { encoding: "utf8" }).split(/\r?\n/).filter(Boolean);
+            if (!entries.includes("index.html")) {
+              throw new Error("web-bundle.zip missing root index.html");
+            }
+            if (!entries.includes("models/smartstream-engine.glb")) {
+              throw new Error("web-bundle.zip missing models/smartstream-engine.glb");
+            }
+            for (const entry of entries) {
+              if (entry.includes("\\") || entry.startsWith("/") || entry.split("/").includes("..")) {
+                throw new Error("Unsafe zip entry rejected by CapgoUpdater: " + entry);
+              }
+            }
+            console.log("Verified OTA bundle:", manifest.version, "entries:", entries.length, "sha256:", actualSha);
+          '
 
       - name: Prepare native Capacitor Android project
         run: |
@@ -81,6 +110,14 @@ jobs:
             let manifest = fs.readFileSync(manifestPath, "utf8");
             if (!manifest.includes("android:hardwareAccelerated")) {
               manifest = manifest.replace("<application", "<application android:hardwareAccelerated=\"true\"");
+            }
+            for (const perm of ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]) {
+              if (!manifest.includes(perm)) {
+                manifest = manifest.replace(
+                  "</manifest>",
+                  `    <uses-permission android:name="${perm}" />\n</manifest>`
+                );
+              }
             }
             fs.writeFileSync(manifestPath, manifest);
 

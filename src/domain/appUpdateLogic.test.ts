@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildReleaseDownloadUrls,
+  extractSha256Hex,
   extractVersionFromReleaseTitle,
   isNewerBuildVersion,
   normalizeGithubRepo,
@@ -62,6 +63,8 @@ test('parseGithubReleaseManifest extracts web-bundle.zip and apk asset URLs', ()
           name: 'web-bundle.zip',
           browser_download_url:
             'https://github.com/blaze/accent-3d/releases/download/latest-apk/web-bundle.zip',
+          digest:
+            'sha256:86dd1b8345a20e0c1c3d8611cf773b3ea4fc25424780cc7612953cf1ae5b2d0d',
         },
       ],
     },
@@ -75,8 +78,17 @@ test('parseGithubReleaseManifest extracts web-bundle.zip and apk asset URLs', ()
     'https://github.com/blaze/accent-3d/releases/download/latest-apk/web-bundle.zip',
   );
   assert.equal(
+    parsed.bundleChecksum,
+    '86dd1b8345a20e0c1c3d8611cf773b3ea4fc25424780cc7612953cf1ae5b2d0d',
+  );
+  assert.equal(
     parsed.apkUrl,
     'https://github.com/blaze/accent-3d/releases/download/latest-apk/Hyundai-Accent-3D-Studio.apk',
+  );
+  assert.equal(extractSha256Hex('not-a-hash'), null);
+  assert.equal(
+    extractSha256Hex('SHA256:86DD1B8345A20E0C1C3D8611CF773B3EA4FC25424780CC7612953CF1AE5B2D0D'),
+    '86dd1b8345a20e0c1c3d8611cf773b3ea4fc25424780cc7612953cf1ae5b2d0d',
   );
 });
 

@@ -6,8 +6,9 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const isCapacitorBuild = process.env.CAPACITOR_BUILD === 'true';
   const isGithubPages =
-    process.env.GITHUB_ACTIONS === 'true' && process.env.CAPACITOR_BUILD !== 'true';
+    process.env.GITHUB_ACTIONS === 'true' && !isCapacitorBuild;
   return {
     base: isGithubPages ? './' : '/',
     plugins: [
@@ -15,6 +16,8 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        selfDestroying: isCapacitorBuild,
+        injectRegister: isCapacitorBuild ? null : 'auto',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',

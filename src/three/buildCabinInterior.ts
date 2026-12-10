@@ -228,40 +228,50 @@ export function buildHyperCabinInterior(ctx: CabinBuildContext): CabinHandle {
   const stackBezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.31, 0.44, 0.13)), sharedMats.glossBlack);
   centerStackGroup.add(stackBezel);
 
-  // Interactive 5-inch Color Touchscreen (swaps texture live on click!)
+  // Interactive 2022 GCC Floating 8-inch Color Touchscreen (swaps texture live on click!)
   const screenMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.infotainmentScreens.home,
       emissive: new THREE.Color(0xffffff),
       emissiveMap: textures.infotainmentScreens.home,
-      emissiveIntensity: 0.45,
-      roughness: 0.12,
+      emissiveIntensity: 0.48,
+      roughness: 0.1,
     }),
   );
   const screenGroup = new THREE.Group();
   centerStackGroup.add(screenGroup);
 
-  const screenMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.215, 0.126)), screenMat);
-  screenMesh.position.set(0, 0.115, -0.067);
+  // Floating gloss-black tablet bezel rising cleanly proud of the center air vents (exact 2022 Panel 2!)
+  const floatingHousing = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.285, 0.175, 0.028)),
+    sharedMats.glossBlack,
+  );
+  floatingHousing.position.set(0, 0.132, -0.068);
+  screenGroup.add(floatingHousing);
+
+  const screenMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.252, 0.146)), screenMat);
+  screenMesh.position.set(0, 0.132, -0.083);
   screenMesh.rotation.y = Math.PI;
   screenGroup.add(screenMesh);
 
-  // Tactile Volume & Tune Rotary Knobs + 6 Hard Shortcut Buttons flanking the 5" screen
-  for (const kx of [-0.128, 0.128]) {
-    const knob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.013, 0.014, 0.018, 16)), silverTrimMat);
+  // Sleek silver shortcut & rotary control bar beneath the floating 8" display
+  const shortcutBar = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.265, 0.022, 0.012)),
+    silverTrimMat,
+  );
+  shortcutBar.position.set(0, 0.036, -0.069);
+  screenGroup.add(shortcutBar);
+
+  for (const kx of [-0.118, 0.118]) {
+    const knob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.011, 0.012, 0.018, 16)), silverTrimMat);
     knob.rotation.x = Math.PI / 2;
-    knob.position.set(kx, 0.155, -0.07);
+    knob.position.set(kx, 0.036, -0.074);
     screenGroup.add(knob);
-    for (let b = 0; b < 3; b++) {
-      const btn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.026, 0.014, 0.008)), sharedMats.dashCharcoal);
-      btn.position.set(kx, 0.12 - b * 0.024, -0.067);
-      screenGroup.add(btn);
-    }
   }
   // Red Hazard Triangle Switch right below infotainment
-  const hazardBtn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.018, 0.01)), redAccentMat);
-  hazardBtn.position.set(0, 0.036, -0.068);
+  const hazardBtn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.026, 0.016, 0.012)), redAccentMat);
+  hazardBtn.position.set(0, 0.036, -0.075);
   screenGroup.add(hazardBtn);
   registerInteractive(screenGroup, 'infotainment-screen');
 

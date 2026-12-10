@@ -10,6 +10,13 @@ import {
   dampValue,
 } from '../domain/studioLogic';
 import {
+  createAccent2022DiamondMeshGeometry,
+  createAccent2022DrlTubeGeometry,
+  createAccent2022FogPocketGeometry,
+  createAccent2022GrilleBackingGeometry,
+  createAccent2022RearChromeTrimGeometry,
+  createAccent2022ReflectorLowerChromeGeometry,
+  createAccent2022SecondarySpokeGeometry,
   createCascadingGrilleFrameGeometry,
   createCurvedFrontChinGeometry,
   createCurvedGlassGeometry,
@@ -87,7 +94,7 @@ export function buildAccent2020Model(
   initialInterior: InteriorFinish,
 ): AccentModelHandle {
   const root = new THREE.Group();
-  root.name = 'HyundaiAccent2020SE';
+  root.name = 'HyundaiAccent2022KSA';
 
   const ownedGeometries: THREE.BufferGeometry[] = [];
   const ownedMaterials: THREE.Material[] = [];
@@ -163,19 +170,39 @@ export function buildAccent2020Model(
 
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xf0f4f8,
+      color: 0xf2f6fa,
       metalness: 0.98,
-      roughness: 0.09,
-      envMapIntensity: 1.75,
+      roughness: 0.08,
+      envMapIntensity: 1.85,
     }),
   );
 
+  // Signature 2022 GCC Facelift smoked dark-chrome metallic finish for the diamond cascading grille
+  const darkChromeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x454d59,
+      metalness: 0.94,
+      roughness: 0.14,
+      envMapIntensity: 1.85,
+    }),
+  );
+
+  // Machined diamond-cut bright aluminum alloy face + gloss gunmetal inner pockets (16" GCC wheels)
   const silverWheelMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xd8dee6,
-      metalness: 0.82,
-      roughness: 0.22,
-      envMapIntensity: 1.45,
+      color: 0xe6ecf2,
+      metalness: 0.9,
+      roughness: 0.15,
+      envMapIntensity: 1.7,
+    }),
+  );
+
+  const gunmetalAlloyMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x262b33,
+      metalness: 0.78,
+      roughness: 0.26,
+      envMapIntensity: 1.35,
     }),
   );
 
@@ -486,6 +513,18 @@ export function buildAccent2020Model(
       shutlineMat,
     );
     root.add(bSeam);
+
+    // Authentic circular fuel-filler flap shutline on left rear quarter (matches side blueprint!)
+    if (side === 1) {
+      const [fx, fy, fz] = evaluateSideSurface(-1.51, 0.81, side);
+      const fuelRing = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.068, 0.0024, 6, 28)),
+        shutlineMat,
+      );
+      fuelRing.rotation.y = Math.PI / 2;
+      fuelRing.position.set(fx + 0.004, fy, fz);
+      root.add(fuelRing);
+    }
   }
 
   // Smooth wrap-around Front & Rear Bumper Assemblies (detachable & clickable!)
@@ -640,10 +679,10 @@ export function buildAccent2020Model(
     );
     root.add(quarterDivider);
 
-    // Matte-black window weatherstrip along rear-door lower beltline (front door has its own moving strip)
+    // Sleek GCC chrome lower window beltline molding along rear-door base
     const beltWeatherstrip = new THREE.Mesh(
-      trackGeo(createGreenhousePatchGeometry({ side, u0: 0.145, u1: 0.512, v0: 0.0, v1: 0.045, inset: 0.002, segU: 10, segV: 2 })),
-      matteTrimMat,
+      trackGeo(createGreenhousePatchGeometry({ side, u0: 0.145, u1: 0.512, v0: 0.0, v1: 0.036, inset: 0.001, segU: 10, segV: 2 })),
+      chromeMat,
     );
     root.add(beltWeatherstrip);
 
@@ -748,87 +787,91 @@ export function buildAccent2020Model(
   root.add(thirdBrake);
 
   // =========================================================================
-  // 3. SIGNATURE 2020 HYUNDAI ACCENT FRONT FASCIA (CASCADING GRILLE & LAMPS)
+  // 3. SIGNATURE 2022 HYUNDAI ACCENT (SAUDI ARABIA / GCC HC FACELIFT) FRONT FASCIA
+  //    Wide Dark-Chrome Diamond Cascading Grille + Triangular Projector Fog Pockets
   // =========================================================================
   const grilleGroup = new THREE.Group();
-  grilleGroup.position.set(0, 0.495, 2.182);
-  grilleGroup.rotation.x = 0.06;
+  grilleGroup.name = 'Grille_Diamond_2022_KSA';
+  grilleGroup.position.set(0, 0.502, 2.192);
+  grilleGroup.rotation.x = 0.035;
   frontBumperGroup.add(grilleGroup);
 
+  // Sleek dark-chrome beveled perimeter cascading frame
   const grilleFrame = new THREE.Mesh(
     trackGeo(createCascadingGrilleFrameGeometry()),
-    chromeMat,
+    darkChromeMat,
   );
   grilleGroup.add(grilleFrame);
 
-  // Curved dark grille honeycomb mesh recessed inside chrome surround
-  const grilleBackingGeo = trackGeo(new THREE.PlaneGeometry(0.86, 0.28, 16, 1));
-  const gbPos = grilleBackingGeo.attributes.position;
-  for (let i = 0; i < gbPos.count; i++) {
-    const x = gbPos.getX(i);
-    gbPos.setZ(i, -0.012 - x * x * 0.42);
-  }
-  grilleBackingGeo.computeVertexNormals();
-  const grilleBacking = new THREE.Mesh(grilleBackingGeo, grilleMeshMat);
+  // Curved deep matte-black radiator backing plate strictly inside the 2022 GCC opening
+  const grilleBacking = new THREE.Mesh(
+    trackGeo(createAccent2022GrilleBackingGeometry()),
+    matteTrimMat,
+  );
   grilleGroup.add(grilleBacking);
 
-  // 4 curved horizontal cascading louver slats (top blade chrome, lower 3 dark metallic)
-  for (let i = 0; i < 4; i++) {
-    const barY = 0.088 - i * 0.056;
-    const barW = 0.82 - i * 0.072;
-    const slatGeo = trackGeo(new THREE.BoxGeometry(barW, 0.014, 0.024, 16, 1, 1));
-    const sPos = slatGeo.attributes.position;
-    for (let k = 0; k < sPos.count; k++) {
-      const x = sPos.getX(k);
-      sPos.setZ(k, sPos.getZ(k) - x * x * 0.42);
-    }
-    slatGeo.computeVertexNormals();
-    const slat = new THREE.Mesh(slatGeo, i === 0 ? chromeMat : matteTrimMat);
-    slat.position.set(0, barY, 0.008);
-    grilleGroup.add(slat);
-  }
+  // True 3D parametric dark-chrome diamond cascading mesh lattice catching studio HDR speculars!
+  const diamondMesh = new THREE.Mesh(
+    trackGeo(createAccent2022DiamondMeshGeometry()),
+    darkChromeMat,
+  );
+  grilleGroup.add(diamondMesh);
 
-  // Centered 3D Chrome Hyundai "H" emblem
-  const frontEmblem = createHyundaiEmblem(1.16, chromeMat, glossBlackMat);
-  frontEmblem.position.set(0, 0.048, 0.032);
+  // Recessed satin-black GCC front license plate plinth nestled in lower-center of diamond mesh
+  const frontPlatePlinth = new THREE.Mesh(
+    trackGeo(createBeveledBoxGeometry(0.38, 0.088, 0.024, 0.008, 0.004)),
+    matteTrimMat,
+  );
+  frontPlatePlinth.position.set(0, -0.068, 0.014);
+  grilleGroup.add(frontPlatePlinth);
+
+  // Centered 3D Chrome Hyundai "H" emblem proud in upper-center of the diamond grille
+  const frontEmblem = createHyundaiEmblem(1.22, chromeMat, glossBlackMat);
+  frontEmblem.position.set(0, 0.046, 0.026);
   grilleGroup.add(frontEmblem);
 
   // Curved flush lower air intake dam below cascading grille
-  const lowerIntakeGeo = trackGeo(new THREE.PlaneGeometry(0.76, 0.068, 14, 1));
+  const lowerIntakeGeo = trackGeo(new THREE.PlaneGeometry(0.72, 0.062, 14, 1));
   const liPos = lowerIntakeGeo.attributes.position;
   for (let i = 0; i < liPos.count; i++) {
     const x = liPos.getX(i);
     liPos.setZ(i, -x * x * 0.36);
   }
   lowerIntakeGeo.computeVertexNormals();
-  const lowerIntake = new THREE.Mesh(lowerIntakeGeo, grilleMeshMat);
-  lowerIntake.position.set(0, 0.275, 2.182);
+  const lowerIntake = new THREE.Mesh(lowerIntakeGeo, matteTrimMat);
+  lowerIntake.position.set(0, 0.272, 2.186);
   frontBumperGroup.add(lowerIntake);
 
-  // Flush SE matte-black boomerang air curtain pockets (hugging curved lower bumper cheeks!)
+  // Signature 2022 GCC Vertical Black Triangular Fog-Lamp Housings + Circular Projector Fog Lamps!
   for (const side of [-1, 1] as const) {
-    const pocketShape = new THREE.Shape();
-    pocketShape.moveTo(-0.085 * side, -0.068);
-    pocketShape.lineTo(0.068 * side, -0.055);
-    pocketShape.quadraticCurveTo(0.098 * side, 0.015, 0.052 * side, 0.078);
-    pocketShape.lineTo(-0.032 * side, 0.048);
-    pocketShape.closePath();
+    const fogGroup = new THREE.Group();
+    fogGroup.name = side > 0 ? 'FogLamp_L_2022' : 'FogLamp_R_2022';
+    fogGroup.position.set(side * 0.568, 0.352, 2.094);
+    fogGroup.rotation.y = side * 0.46;
+    fogGroup.rotation.x = 0.04;
+    frontBumperGroup.add(fogGroup);
 
-    const pocketGeo = trackGeo(
-      new THREE.ExtrudeGeometry(pocketShape, {
-        depth: 0.01,
-        bevelEnabled: true,
-        bevelThickness: 0.004,
-        bevelSize: 0.003,
-        bevelSegments: 2,
-      }),
+    const pocket = new THREE.Mesh(
+      trackGeo(createAccent2022FogPocketGeometry(side)),
+      glossBlackMat,
     );
-    pocketGeo.center();
-    const pocket = new THREE.Mesh(pocketGeo, matteTrimMat);
-    pocket.position.set(side * 0.535, 0.355, 2.118);
-    pocket.rotation.y = side * 0.44;
-    pocket.rotation.x = 0.05;
-    frontBumperGroup.add(pocket);
+    fogGroup.add(pocket);
+
+    // Recessed circular projector fog lamp + bright chrome bezel ring
+    const fogRim = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.032, 0.0045, 10, 22)),
+      chromeMat,
+    );
+    fogRim.position.set(-side * 0.004, -0.024, 0.013);
+    fogGroup.add(fogRim);
+
+    const fogLens = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.026, 16, 14)),
+      halogenBulbMat,
+    );
+    fogLens.scale.set(1, 1, 0.55);
+    fogLens.position.set(-side * 0.004, -0.024, 0.011);
+    fogGroup.add(fogLens);
   }
   registerInteractive(frontBumperGroup, 'front-bumper');
 
@@ -1016,72 +1059,74 @@ export function buildAccent2020Model(
 
   for (const side of [-1, 1] as const) {
     const lampGroup = new THREE.Group();
-    lampGroup.position.set(side * 0.60, 0.728, 2.022);
-    lampGroup.rotation.y = side * 0.54;
-    lampGroup.rotation.x = 0.09;
+    lampGroup.name = side > 0 ? 'Headlamp_L_2022' : 'Headlamp_R_2022';
+    lampGroup.position.set(side * 0.592, 0.712, 2.022);
+    lampGroup.rotation.y = side * 0.58;
+    lampGroup.rotation.x = 0.095;
     root.add(lampGroup);
 
     const housing = new THREE.Mesh(
-      trackGeo(createSweptHeadlampGeometry(side, 0.038)),
+      trackGeo(createSweptHeadlampGeometry(side, 0.036)),
       glossBlackMat,
     );
     lampGroup.add(housing);
 
     const innerReflector = new THREE.Mesh(
-      trackGeo(createSweptHeadlampGeometry(side, 0.016)),
-      chromeMat,
+      trackGeo(createSweptHeadlampGeometry(side, 0.014)),
+      darkChromeMat,
     );
-    innerReflector.scale.set(0.87, 0.78, 1);
-    innerReflector.position.z = 0.012;
+    innerReflector.scale.set(0.88, 0.80, 1);
+    innerReflector.position.z = 0.011;
     lampGroup.add(innerReflector);
 
-    // Multi-facet parabolic low-beam & high-beam reflector cones + chrome projector bezel ring
-    const coneGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.016, 0.036, 12, 1, true));
+    // Bi-Function Circular LED Projector Lens + Precision Chrome Shroud Ring
+    const coneGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.015, 0.032, 18, 1, true));
     coneGeo.rotateX(Math.PI / 2);
     const lowBeamBowl = new THREE.Mesh(coneGeo, chromeMat);
-    lowBeamBowl.position.set(-side * 0.048, -0.006, 0.016);
+    lowBeamBowl.position.set(side * 0.022, -0.002, 0.015);
     lampGroup.add(lowBeamBowl);
 
     const projectorRing = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(0.041, 0.0045, 10, 24)),
+      trackGeo(new THREE.TorusGeometry(0.036, 0.0045, 10, 28)),
       chromeMat,
     );
-    projectorRing.position.set(-side * 0.048, -0.006, 0.031);
+    projectorRing.position.set(side * 0.022, -0.002, 0.028);
     lampGroup.add(projectorRing);
 
     const highBeamCone = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.032, 0.012, 0.028, 10, 1, true)).rotateX(Math.PI / 2),
+      trackGeo(new THREE.CylinderGeometry(0.028, 0.011, 0.026, 12, 1, true)).rotateX(Math.PI / 2),
       chromeMat,
     );
-    highBeamCone.position.set(-side * 0.132, -0.01, 0.012);
+    highBeamCone.position.set(-side * 0.078, -0.012, 0.013);
     lampGroup.add(highBeamCone);
 
     const mainBulb = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.029, 18, 16)),
+      trackGeo(new THREE.SphereGeometry(0.026, 18, 16)),
       halogenBulbMat,
     );
-    mainBulb.position.set(-side * 0.048, -0.006, 0.025);
+    mainBulb.position.set(side * 0.022, -0.002, 0.022);
     lampGroup.add(mainBulb);
 
     const innerBulb = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.022, 16, 14)),
+      trackGeo(new THREE.SphereGeometry(0.019, 16, 14)),
       halogenBulbMat,
     );
-    innerBulb.position.set(-side * 0.132, -0.01, 0.017);
+    innerBulb.position.set(-side * 0.078, -0.012, 0.017);
     lampGroup.add(innerBulb);
 
-    // Crisp upper LED-style DRL accent eyebrow running cleanly along the top edge
-    const eyebrow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.35, 0.012, 0.012)), drlBarMat);
-    eyebrow.position.set(side * 0.01, 0.038, 0.024);
-    eyebrow.rotation.z = side * 0.13;
-    lampGroup.add(eyebrow);
+    // Signature 2022 GCC L-Shaped 3D Curved White LED DRL Light-Guide Bar
+    const drlGuide = new THREE.Mesh(
+      trackGeo(createAccent2022DrlTubeGeometry(side)),
+      drlBarMat,
+    );
+    lampGroup.add(drlGuide);
 
-    // Outer amber corner turn signal reflector
+    // Inner-wing amber turn signal reflector
     const amberMarker = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.062, 0.056, 0.015)),
+      trackGeo(new THREE.BoxGeometry(0.044, 0.032, 0.012)),
       amberTurnMat,
     );
-    amberMarker.position.set(side * 0.155, 0.016, 0.012);
+    amberMarker.position.set(-side * 0.138, -0.014, 0.006);
     lampGroup.add(amberMarker);
 
     // Glossy clear curved outer polycarbonate lens
@@ -1096,13 +1141,13 @@ export function buildAccent2020Model(
 
     // Lightweight additive radial glow halo (ensures luminous headlights on mobile/Fast tier without Bloom!)
     const hlSprite = new THREE.Sprite(headGlowSpriteMat);
-    hlSprite.position.set(side * 0.59, 0.72, 2.08);
-    hlSprite.scale.set(0.64, 0.42, 1);
+    hlSprite.position.set(side * 0.60, 0.715, 2.08);
+    hlSprite.scale.set(0.66, 0.42, 1);
     hlSprite.raycast = () => {};
     root.add(hlSprite);
     headGlowSprites.push(hlSprite);
 
-    const spot = new THREE.SpotLight(0xfff1d6, 2.2, 8.5, Math.PI / 5, 0.65, 1.8);
+    const spot = new THREE.SpotLight(0xfff4e2, 2.2, 8.5, Math.PI / 5, 0.65, 1.8);
     spot.position.set(side * 0.56, 0.71, 2.20);
     spot.target.position.set(side * 0.42, 0.05, 6.2);
     root.add(spot);
@@ -1111,74 +1156,113 @@ export function buildAccent2020Model(
   }
 
   // =========================================================================
-  // 4. SIGNATURE 2020 HYUNDAI ACCENT REAR FASCIA (WIDE WRAP-AROUND TAILLAMPS)
+  // 4. SIGNATURE 2022 HYUNDAI ACCENT (GCC FACELIFT) REAR FASCIA
+  //    Faceted 2-Piece LED Taillamps + Chrome U-Wing Diffuser + Twin Reflectors
   // =========================================================================
   for (const side of [-1, 1] as const) {
     const tailGroup = new THREE.Group();
-    tailGroup.position.set(side * 0.585, 0.878, -2.104);
-    tailGroup.rotation.y = Math.PI - side * 0.40;
+    tailGroup.name = side > 0 ? 'Taillamp_L_2022' : 'Taillamp_R_2022';
+    tailGroup.position.set(side * 0.556, 0.876, -2.126);
+    tailGroup.rotation.y = Math.PI - side * 0.30;
     root.add(tailGroup);
 
     const redHousing = new THREE.Mesh(
-      trackGeo(createSweptTaillampGeometry(-side as 1 | -1, 0.034)),
+      trackGeo(createSweptTaillampGeometry(-side as 1 | -1, 0.036)),
       tailRedLensMat,
     );
     tailGroup.add(redHousing);
 
-    // Dual glowing horizontal 2020 Accent tail-signature light bars
-    const upperSig = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.013, 0.014)), tailLightBarMat);
-    upperSig.position.set(0, 0.034, 0.016);
+    // Segmented angular 2022 GCC LED tail-signature blades (upper sweep + lower chevron)
+    const upperSig = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.014, 0.015)), tailLightBarMat);
+    upperSig.position.set(-side * 0.01, 0.034, 0.017);
+    upperSig.rotation.z = side * 0.05;
     tailGroup.add(upperSig);
 
-    const lowerSig = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.30, 0.012, 0.014)), tailLightBarMat);
-    lowerSig.position.set(-side * 0.012, -0.036, 0.016);
+    const lowerSig = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.013, 0.015)), tailLightBarMat);
+    lowerSig.position.set(-side * 0.018, -0.034, 0.017);
+    lowerSig.rotation.z = -side * 0.04;
     tailGroup.add(lowerSig);
 
-    // Clear reverse light bar
+    // Clear crystalline reverse light bar
     const revStrip = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.16, 0.024, 0.015)),
+      trackGeo(new THREE.BoxGeometry(0.18, 0.022, 0.016)),
       tailReverseMat,
     );
-    revStrip.position.set(side * 0.072, -0.004, 0.016);
+    revStrip.position.set(side * 0.068, -0.003, 0.017);
     tailGroup.add(revStrip);
 
     // Rear amber turn signal chamber
     const rearTurn = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.078, 0.036, 0.015)),
+      trackGeo(new THREE.BoxGeometry(0.082, 0.034, 0.016)),
       amberTurnMat,
     );
-    rearTurn.position.set(-side * 0.118, -0.004, 0.014);
+    rearTurn.position.set(-side * 0.128, -0.002, 0.015);
     tailGroup.add(rearTurn);
 
     // Lightweight additive taillight halo sprite
     const tlSprite = new THREE.Sprite(tailGlowSpriteMat);
-    tlSprite.position.set(side * 0.59, 0.88, -2.15);
-    tlSprite.scale.set(0.56, 0.32, 1);
+    tlSprite.position.set(side * 0.58, 0.88, -2.15);
+    tlSprite.scale.set(0.58, 0.32, 1);
     tlSprite.raycast = () => {};
     root.add(tlSprite);
     tailGlowSprites.push(tlSprite);
 
-    // Flush slim lower bumper red reflector
+    // Twin horizontal ruby-red lower bumper reflectors framed by the continuous chrome U-wing trim!
     const bumperRef = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.20, 0.018, 0.012)),
+      trackGeo(new THREE.BoxGeometry(0.22, 0.032, 0.014)),
       tailRedLensMat,
     );
-    bumperRef.position.set(side * 0.51, 0.44, -2.145);
-    bumperRef.rotation.y = side * -0.28;
+    bumperRef.position.set(side * 0.485, 0.32, -2.152);
+    bumperRef.rotation.y = side * -0.22;
     rearBumperGroup.add(bumperRef);
+
+    // Lower chrome return bar framing the bottom of each rear reflector
+    const lowerChromeBar = new THREE.Mesh(
+      trackGeo(createAccent2022ReflectorLowerChromeGeometry(side)),
+      chromeMat,
+    );
+    rearBumperGroup.add(lowerChromeBar);
+
+    // Vertical matte-black aerodynamic side-vent slit on outer rear bumper corners (exact Rear 3/4 match!)
+    const sideSlit = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.022, 0.21, 0.014, 0.006, 0.003)),
+      glossBlackMat,
+    );
+    sideSlit.position.set(side * 0.728, 0.505, -2.062);
+    sideSlit.rotation.y = side * -0.78;
+    sideSlit.rotation.z = side * -0.14;
+    rearBumperGroup.add(sideSlit);
   }
 
-  // Rear license plate mounted cleanly on rear bumper center pocket
+  // Continuous bright-chrome U-wing diffuser outline strip across the entire 2022 GCC rear bumper!
+  const rearDiffuserChrome = new THREE.Mesh(
+    trackGeo(createAccent2022RearChromeTrimGeometry()),
+    chromeMat,
+  );
+  rearDiffuserChrome.name = 'Rear_Diffuser_Chrome_2022';
+  rearBumperGroup.add(rearDiffuserChrome);
+
+  // 4 sculpted vertical aerodynamic diffuser fins across lower rear diffuser center
+  for (const fx of [-0.21, -0.07, 0.07, 0.21]) {
+    const fin = new THREE.Mesh(
+      trackGeo(createBeveledBoxGeometry(0.016, 0.068, 0.032, 0.004, 0.003)),
+      glossBlackMat,
+    );
+    fin.position.set(fx, 0.268, -2.185 + Math.abs(fx) * 0.035);
+    rearBumperGroup.add(fin);
+  }
+
+  // Rear license plate mounted cleanly on trunk/bumper pocket (2022 KSA / GCC studio plate)
   const rearPlateMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.licensePlate,
-      roughness: 0.38,
+      roughness: 0.34,
       metalness: 0.14,
     }),
   );
-  const rearPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.30, 0.148, 0.01)), rearPlateMat);
-  rearPlate.position.set(0, 0.54, -2.198);
+  const rearPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.112, 0.01)), rearPlateMat);
+  rearPlate.position.set(0, 0.805, -2.142);
   rearPlate.rotation.y = Math.PI;
   rearBumperGroup.add(rearPlate);
   registerInteractive(rearBumperGroup, 'rear-bumper');
@@ -1335,42 +1419,32 @@ export function buildAccent2020Model(
     trunkPivot.add(hingeArm);
   }
 
-  const rearEmblem = createHyundaiEmblem(0.95, chromeMat, glossBlackMat);
-  rearEmblem.position.set(0, -0.105, -0.642);
+  const rearEmblem = createHyundaiEmblem(0.96, chromeMat, glossBlackMat);
+  rearEmblem.position.set(0, -0.075, -0.635);
   rearEmblem.rotation.y = Math.PI;
   trunkPivot.add(rearEmblem);
+
+  // Subtle recessed reverse-camera pod directly under the Hyundai emblem above the trunk plate
+  const revCamPod = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.056, 0.02, 0.022)), glossBlackMat);
+  revCamPod.position.set(0, -0.145, -0.625);
+  trunkPivot.add(revCamPod);
 
   const accentBadgeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.rearBadgeAccent,
       transparent: true,
-      roughness: 0.18,
-      metalness: 0.92,
+      roughness: 0.16,
+      metalness: 0.94,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
   );
-  const accentBadge = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.24, 0.044)), accentBadgeMat);
-  accentBadge.position.set(0.34, -0.155, -0.635);
+  // Upper-left trunk lid "ACCENT" chrome lettering (exact Rear Elevation match for 2022 GCC spec!)
+  const accentBadge = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.20, 0.036)), accentBadgeMat);
+  accentBadge.position.set(0.42, -0.068, -0.618);
   accentBadge.rotation.y = Math.PI;
   trunkPivot.add(accentBadge);
-
-  const seBadgeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: textures.rearBadgeSe,
-      transparent: true,
-      roughness: 0.18,
-      metalness: 0.92,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    }),
-  );
-  const seBadge = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.085, 0.046)), seBadgeMat);
-  seBadge.position.set(-0.36, -0.155, -0.635);
-  seBadge.rotation.y = Math.PI;
-  trunkPivot.add(seBadge);
 
   // =========================================================================
   // 7. ARTICULATED FRONT DOORS (SURFACE-CONFORMING CURVED SHEETMETAL, JAMBS & HEM FLANGES)
@@ -1468,12 +1542,12 @@ export function buildAccent2020Model(
     speakerGrille.position.set(-side * 0.058, -0.15, -0.22);
     pivot.add(speakerGrille);
 
-    // Sculpted ergonomic pull-type exterior door handle + concave dark finger cup + key escutcheon
+    // Sculpted ergonomic pull-type exterior door handle + chrome accent trim (2022 GCC spec!)
     const handleCup = new THREE.Mesh(sharedHandleCupGeo, matteTrimMat);
     handleCup.position.set(side * 0.022, 0.235, -0.71);
     pivot.add(handleCup);
 
-    const handle = new THREE.Mesh(sharedHandleGeo, paintMat);
+    const handle = new THREE.Mesh(sharedHandleGeo, chromeMat);
     handle.position.set(side * 0.043, 0.238, -0.71);
     pivot.add(handle);
 
@@ -1497,7 +1571,7 @@ export function buildAccent2020Model(
     frontGlass.renderOrder = 4;
     pivot.add(frontGlass);
 
-    // Moving front-door beltline weatherstrip (swings cleanly with the door!)
+    // Moving front-door chrome lower window beltline molding (swings cleanly with the door!)
     const frontBeltStrip = new THREE.Mesh(
       trackGeo(
         createGreenhousePatchGeometry({
@@ -1505,18 +1579,18 @@ export function buildAccent2020Model(
           u0: 0.560,
           u1: 0.924,
           v0: 0.0,
-          v1: 0.045,
-          inset: 0.002,
+          v1: 0.036,
+          inset: 0.001,
           segU: 10,
           segV: 2,
           originOffset: pPos,
         }),
       ),
-      matteTrimMat,
+      chromeMat,
     );
     pivot.add(frontBeltStrip);
 
-    // Authentic 2020 Accent Dual-Tone Side Mirror (triangular sail base + black lower housing + painted upper cap)
+    // Authentic 2022 Accent GCC Dual-Tone Side Mirror with Integrated LED Turn Repeater Strip!
     const mirrorGroup = new THREE.Group();
     mirrorGroup.position.set(side * -0.018, 0.40, -0.11);
     pivot.add(mirrorGroup);
@@ -1549,6 +1623,15 @@ export function buildAccent2020Model(
     cap.castShadow = true;
     mirrorGroup.add(cap);
 
+    // Integrated slim amber/clear LED turn signal repeater on mirror front edge
+    const mirrorRepeater = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.092, 0.011, 0.01)),
+      amberTurnMat,
+    );
+    mirrorRepeater.position.set(side * 0.132, 0.047, 0.036);
+    mirrorRepeater.rotation.y = side * -0.18;
+    mirrorGroup.add(mirrorRepeater);
+
     const mirrorFace = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(0.14, 0.072)),
       chromeMat,
@@ -1561,14 +1644,14 @@ export function buildAccent2020Model(
   buildFrontDoor(leftDoorPivot, 1);
   buildFrontDoor(rightDoorPivot, -1);
 
-  // Rear sculpted ergonomic pull door handles + recessed dark finger cups
+  // Rear sculpted chrome pull door handles + recessed dark finger cups
   for (const side of [-1, 1] as const) {
     const [hx, hy, hz] = evaluateSideSurface(-0.90, 0.78, side);
     const rearCup = new THREE.Mesh(sharedHandleCupGeo, matteTrimMat);
     rearCup.position.set(hx + side * 0.004, hy, hz);
     root.add(rearCup);
 
-    const rearHandle = new THREE.Mesh(sharedHandleGeo, paintMat);
+    const rearHandle = new THREE.Mesh(sharedHandleGeo, chromeMat);
     rearHandle.position.set(hx + side * 0.022, hy + 0.003, hz);
     root.add(rearHandle);
   }
@@ -1598,38 +1681,40 @@ export function buildAccent2020Model(
   const { steeringWheelPivot } = cabinHandle;
 
   // =========================================================================
-  // 9. AUTHENTIC 2020 SE RUNNING GEAR: FRONT VENTED DISCS + MACPHERSON STRUTS,
-  //    REAR FINNED CAST-IRON DRUM BRAKES + TORSION TWIST-BEAM AXLE + EXHAUST
+  // 9. AUTHENTIC 2022 GCC RUNNING GEAR: 16" DUAL-TONE DIAMOND-CUT TURBINE ALLOYS
+  //    (195/55 R16), FRONT VENTED DISCS + MACPHERSON STRUTS, REAR TORSION AXLE
   // =========================================================================
-  const sharedTireGeo = trackGeo(createRadialTireGeometry());
+  const RIM_RADIUS_16IN = 0.214; // Authentic 16-inch GCC alloy rim diameter (406mm + flange)
+  const sharedTireGeo = trackGeo(createRadialTireGeometry(RIM_RADIUS_16IN));
   const sharedSidewallDiscGeo = trackGeo(
-    new THREE.RingGeometry(ACCENT_DIMENSIONS.rimRadius, ACCENT_DIMENSIONS.tireOuterRadius - 0.015, 48),
+    new THREE.RingGeometry(RIM_RADIUS_16IN, ACCENT_DIMENSIONS.tireOuterRadius - 0.014, 48),
   );
   const sharedSteelRimGeo = trackGeo(
     new THREE.CylinderGeometry(
-      ACCENT_DIMENSIONS.rimRadius,
-      ACCENT_DIMENSIONS.rimRadius,
-      ACCENT_DIMENSIONS.tireWidth * 0.85,
+      RIM_RADIUS_16IN,
+      RIM_RADIUS_16IN,
+      ACCENT_DIMENSIONS.tireWidth * 0.86,
       36,
     ),
   );
   sharedSteelRimGeo.rotateZ(Math.PI / 2);
 
   // Front vented cast-iron rotor (10.1" / 256mm) + Rear authentic cast-iron drum brake (203mm)!
-  const sharedRotorGeo = trackGeo(new THREE.CylinderGeometry(0.132, 0.132, 0.024, 32));
+  const sharedRotorGeo = trackGeo(new THREE.CylinderGeometry(0.138, 0.138, 0.024, 32));
   sharedRotorGeo.rotateZ(Math.PI / 2);
-  const sharedRearDrumGeo = trackGeo(new THREE.CylinderGeometry(0.112, 0.116, 0.058, 28));
+  const sharedRearDrumGeo = trackGeo(new THREE.CylinderGeometry(0.114, 0.118, 0.058, 28));
   sharedRearDrumGeo.rotateZ(Math.PI / 2);
-  const sharedDrumBackingGeo = trackGeo(new THREE.CylinderGeometry(0.118, 0.118, 0.012, 24));
+  const sharedDrumBackingGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.012, 24));
   sharedDrumBackingGeo.rotateZ(Math.PI / 2);
   const sharedCaliperBodyGeo = trackGeo(createBeveledBoxGeometry(0.062, 0.112, 0.072, 0.014, 0.008));
   const sharedCaliperBridgeGeo = trackGeo(createBeveledBoxGeometry(0.046, 0.048, 0.088, 0.008, 0.005));
 
-  const sharedOuterLipGeo = trackGeo(new THREE.TorusGeometry(0.188, 0.014, 14, 48));
+  const sharedOuterLipGeo = trackGeo(new THREE.TorusGeometry(0.208, 0.011, 14, 48));
   sharedOuterLipGeo.rotateY(Math.PI / 2);
 
   const sharedDishGeo = trackGeo(createWheelCoverDishGeometry());
   const sharedSpokeBladeGeo = trackGeo(createSculptedWheelSpokeGeometry());
+  const sharedSecondarySpokeGeo = trackGeo(createAccent2022SecondarySpokeGeometry());
   const sharedLugGeo = trackGeo(new THREE.CylinderGeometry(0.0085, 0.0085, 0.014, 10));
   sharedLugGeo.rotateZ(Math.PI / 2);
 
@@ -1899,8 +1984,8 @@ export function buildAccent2020Model(
     swDisc.rotation.y = wc.side > 0 ? Math.PI / 2 : -Math.PI / 2;
     spinGroup.add(swDisc);
 
-    // Recessed matte dark steel rim barrel
-    const steelRim = new THREE.Mesh(sharedSteelRimGeo, darkSteelMat);
+    // Recessed gloss gunmetal-graphite inner alloy rim barrel
+    const steelRim = new THREE.Mesh(sharedSteelRimGeo, gunmetalAlloyMat);
     spinGroup.add(steelRim);
 
     if (wc.isFront) {
@@ -1909,33 +1994,42 @@ export function buildAccent2020Model(
       rotor.position.x = wc.side * 0.014;
       spinGroup.add(rotor);
     } else {
-      // Rear authentic finned cast-iron drum brake housing (2020 Hyundai Accent SE spec!)
+      // Rear finned cast-iron drum brake housing
       const rearDrum = new THREE.Mesh(sharedRearDrumGeo, castDrumMat);
       rearDrum.position.x = wc.side * 0.004;
       spinGroup.add(rearDrum);
     }
 
-    // Sculpted concave 2020 Hyundai Accent SE 15-inch 5-twin-spoke silver wheel cover
-    const coverOuterX = wc.side * (ACCENT_DIMENSIONS.tireWidth * 0.43);
+    // Authentic 2022 Hyundai Accent GCC 16-inch 5-Spoke Dual-Tone Diamond-Cut Turbine Alloy!
+    const coverOuterX = wc.side * (ACCENT_DIMENSIONS.tireWidth * 0.435);
     const outerLip = new THREE.Mesh(sharedOuterLipGeo, silverWheelMat);
     outerLip.position.x = coverOuterX;
     spinGroup.add(outerLip);
 
-    const dishHub = new THREE.Mesh(sharedDishGeo, silverWheelMat);
-    dishHub.position.x = coverOuterX + wc.side * 0.004;
+    const dishHub = new THREE.Mesh(sharedDishGeo, gunmetalAlloyMat);
+    dishHub.position.x = coverOuterX + wc.side * 0.002;
     if (wc.side < 0) dishHub.rotation.y = Math.PI;
     spinGroup.add(dishHub);
 
-    // Center chrome Hyundai cap
+    // Gloss-black & chrome Hyundai center alloy cap
+    const hubBacking = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.028, 0.03, 0.008, 22)),
+      glossBlackMat,
+    );
+    hubBacking.rotation.z = Math.PI / 2;
+    hubBacking.position.x = coverOuterX + wc.side * 0.011;
+    spinGroup.add(hubBacking);
+
     const hubEmblem = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.025, 0.027, 0.009, 20)),
+      trackGeo(new THREE.TorusGeometry(0.015, 0.0026, 8, 20)),
       chromeMat,
     );
-    hubEmblem.rotation.z = Math.PI / 2;
-    hubEmblem.position.x = coverOuterX + wc.side * 0.014;
+    hubEmblem.rotation.y = Math.PI / 2;
+    hubEmblem.scale.set(1.2, 0.65, 1);
+    hubEmblem.position.x = coverOuterX + wc.side * 0.016;
     spinGroup.add(hubEmblem);
 
-    // 4 chrome lug nuts arranged in 4×100 bolt circle (authentic 2020 Hyundai Accent bolt pattern!)
+    // 4 chrome lug nuts arranged in 4×100 bolt circle (authentic Hyundai Accent bolt pattern!)
     for (let l = 0; l < 4; l++) {
       const la = (l / 4) * Math.PI * 2 + Math.PI / 4;
       const lug = new THREE.Mesh(sharedLugGeo, chromeMat);
@@ -1947,18 +2041,23 @@ export function buildAccent2020Model(
       spinGroup.add(lug);
     }
 
-    // 5 twin-spoke beveled V-blades (10 sculpted spokes total)
+    // 5 sweeping diamond-cut machined-aluminum turbine blades + 5 gunmetal recessed split vanes!
     for (let s = 0; s < 5; s++) {
       const baseAngle = (s / 5) * Math.PI * 2;
-      for (const delta of [-0.15, 0.15]) {
-        const spokeGroup = new THREE.Group();
-        spokeGroup.position.x = coverOuterX - wc.side * 0.008;
-        spokeGroup.rotation.x = baseAngle + delta;
-        const blade = new THREE.Mesh(sharedSpokeBladeGeo, silverWheelMat);
-        if (wc.side < 0) blade.scale.x = -1;
-        spokeGroup.add(blade);
-        spinGroup.add(spokeGroup);
-      }
+      const spokeGroup = new THREE.Group();
+      spokeGroup.position.x = coverOuterX - wc.side * 0.006;
+      spokeGroup.rotation.x = baseAngle;
+
+      const primaryBlade = new THREE.Mesh(sharedSpokeBladeGeo, silverWheelMat);
+      if (wc.side < 0) primaryBlade.scale.x = -1;
+      spokeGroup.add(primaryBlade);
+
+      const secondaryVane = new THREE.Mesh(sharedSecondarySpokeGeo, gunmetalAlloyMat);
+      secondaryVane.position.x = -wc.side * 0.005;
+      if (wc.side < 0) secondaryVane.scale.x = -1;
+      spokeGroup.add(secondaryVane);
+
+      spinGroup.add(spokeGroup);
     }
 
     registerInteractive(knuckle, 'wheel-brake-assembly');
@@ -2386,7 +2485,9 @@ export function buildAccent2020Model(
     glossBlackMat.wireframe = enabled;
     matteTrimMat.wireframe = enabled;
     chromeMat.wireframe = enabled;
+    darkChromeMat.wireframe = enabled;
     silverWheelMat.wireframe = enabled;
+    gunmetalAlloyMat.wireframe = enabled;
     darkSteelMat.wireframe = enabled;
   };
 
@@ -2495,6 +2596,7 @@ export function buildAccent2020Model(
     matteTrimMat,
     glassMat,
     chromeMat,
+    darkChromeMat,
     headlampLensMat,
     tailRedLensMat,
     grilleMeshMat,

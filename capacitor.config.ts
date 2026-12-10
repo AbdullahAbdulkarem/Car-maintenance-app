@@ -22,7 +22,8 @@ const config: CapacitorConfig = {
       autoDeleteFailed: true,
       autoDeletePrevious: true,
       resetWhenUpdate: true,
-      appReadyTimeout: 10000,
+      responseTimeout: 60,
+      appReadyTimeout: 25000,
     },
   },
 };

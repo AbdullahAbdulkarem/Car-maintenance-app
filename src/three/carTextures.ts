@@ -19,6 +19,7 @@ export interface CarTextureBundle {
   batteryLabel: THREE.CanvasTexture;
   fuseDiagram: THREE.CanvasTexture;
   radiatorCore: THREE.CanvasTexture;
+  slamPanelDecals: THREE.CanvasTexture;
   licensePlate: THREE.CanvasTexture;
   rearBadgeAccent: THREE.CanvasTexture;
   rearBadgeSe: THREE.CanvasTexture;
@@ -442,22 +443,22 @@ export function createCarTextureBundle(
     gcCtx.fillText(maxLabel, cx + 30, cy + 44);
   };
   drawDial(105, 92, '8', 'RPM');
-  drawDial(407, 92, '140', 'MPH');
+  drawDial(407, 92, '220', 'KM/H');
   gcCtx.fillStyle = '#121b28';
   gcCtx.fillRect(198, 34, 116, 112);
   gcCtx.strokeStyle = '#355070';
   gcCtx.lineWidth = 2;
   gcCtx.strokeRect(198, 34, 116, 112);
   gcCtx.fillStyle = '#93c5fd';
-  gcCtx.font = '600 13px monospace';
+  gcCtx.font = '600 12px monospace';
   gcCtx.textAlign = 'center';
-  gcCtx.fillText('ACCENT SE', 256, 62);
+  gcCtx.fillText('ACCENT 2022', 256, 62);
   gcCtx.fillStyle = '#f8fafc';
   gcCtx.font = '700 22px monospace';
-  gcCtx.fillText('36.4', 256, 98);
+  gcCtx.fillText('6.4', 256, 98);
   gcCtx.fillStyle = '#cbd5e1';
-  gcCtx.font = '500 11px monospace';
-  gcCtx.fillText('AVG MPG · IVT', 256, 124);
+  gcCtx.font = '500 10px monospace';
+  gcCtx.fillText('L/100KM · GCC', 256, 124);
   const gaugeCluster = register(finalizeTexture(gaugeCanvas, true, aniso));
 
   // 8. 5-inch color display audio (4 interactive modes: home, radio, camera, climate)
@@ -477,7 +478,7 @@ export function createCarTextureBundle(
     ctx.textAlign = 'left';
     ctx.fillText('10:20 AM', 20, 26);
     ctx.textAlign = 'right';
-    ctx.fillText(mode === 'camera' ? 'REARVIEW CAM' : 'BT · 70°F', 492, 26);
+    ctx.fillText(mode === 'camera' ? 'REARVIEW CAM' : 'BT · 22°C', 492, 26);
     ctx.textAlign = 'left';
 
     if (mode === 'home') {
@@ -486,20 +487,20 @@ export function createCarTextureBundle(
       ctx.fillRect(266, 62, 224, 206);
       ctx.fillStyle = '#93c5fd';
       ctx.font = '600 15px sans-serif';
-      ctx.fillText('FM RADIO', 42, 102);
+      ctx.fillText('FM RADIO · KSA', 42, 102);
       ctx.fillStyle = '#ffffff';
       ctx.font = '700 42px sans-serif';
       ctx.fillText('104.3', 42, 166);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '500 15px sans-serif';
-      ctx.fillText('Hyundai Display Audio', 42, 226);
+      ctx.fillText('8" Display · CarPlay', 42, 226);
 
       ctx.fillStyle = '#93c5fd';
       ctx.font = '600 15px sans-serif';
-      ctx.fillText('SMARTSTREAM G1.6', 286, 102);
+      ctx.fillText('ACCENT 2022 GCC', 286, 102);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 32px monospace';
-      ctx.fillText('36.4 MPG', 286, 162);
+      ctx.font = '700 30px monospace';
+      ctx.fillText('6.4 L/100', 286, 162);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '500 15px sans-serif';
       ctx.fillText('Tap to Cycle Display', 286, 226);
@@ -609,28 +610,71 @@ export function createCarTextureBundle(
   };
   const infotainment = infotainmentScreens.home;
 
-  // 8b. 12V Battery Top Label
-  const [batCanvas, bCtx] = makeCanvas(256, 192);
-  bCtx.fillStyle = '#14171d';
-  bCtx.fillRect(0, 0, 256, 192);
-  bCtx.fillStyle = '#e2e8f0';
-  bCtx.fillRect(14, 16, 228, 160);
-  bCtx.fillStyle = '#002c5f';
-  bCtx.fillRect(14, 16, 228, 42);
-  bCtx.fillStyle = '#ffffff';
-  bCtx.font = '700 18px sans-serif';
-  bCtx.fillText('HYUNDAI · 12V AGM', 26, 44);
-  bCtx.fillStyle = '#0f172a';
-  bCtx.font = '700 22px monospace';
-  bCtx.fillText('60Ah  550CCA', 26, 94);
+  // 8b. Photo-Accurate 2020 Hyundai Accent 12V Battery Top Label (black casing + multi-icon safety strip + white barcode)
+  const [batCanvas, bCtx] = makeCanvas(512, 320);
+  bCtx.fillStyle = '#171a20';
+  bCtx.fillRect(0, 0, 512, 320);
+  // Subtle molded casing texture lines
+  bCtx.strokeStyle = '#242932';
+  bCtx.lineWidth = 3;
+  bCtx.strokeRect(10, 10, 492, 300);
+
+  // Left-center multi-color OEM safety & danger icon sticker (matches real photo!)
+  bCtx.fillStyle = '#0f1217';
+  bCtx.fillRect(36, 98, 250, 118);
+  bCtx.strokeStyle = '#39414f';
+  bCtx.lineWidth = 2;
+  bCtx.strokeRect(36, 98, 250, 118);
+  // Yellow warning header bar
+  bCtx.fillStyle = '#eab308';
+  bCtx.fillRect(42, 104, 72, 48);
+  bCtx.fillStyle = '#111827';
+  bCtx.font = '800 24px sans-serif';
+  bCtx.textAlign = 'center';
+  bCtx.fillText('!', 78, 137);
+  // Blue eye-protection icon square
+  bCtx.fillStyle = '#2563eb';
+  bCtx.fillRect(120, 104, 48, 48);
+  bCtx.strokeStyle = '#ffffff';
+  bCtx.lineWidth = 3;
+  bCtx.beginPath();
+  bCtx.arc(144, 128, 13, 0, Math.PI * 2);
+  bCtx.stroke();
+  // Red no-flame icon square
   bCtx.fillStyle = '#dc2626';
-  bCtx.fillRect(26, 114, 204, 24);
-  bCtx.fillStyle = '#ffffff';
-  bCtx.font = '700 12px sans-serif';
-  bCtx.fillText('DANGER / POISON · SHIELD EYES', 34, 131);
-  bCtx.fillStyle = '#475569';
-  bCtx.font = '600 12px monospace';
-  bCtx.fillText('PART NO. 37110-H9000', 26, 160);
+  bCtx.fillRect(174, 104, 48, 48);
+  bCtx.strokeStyle = '#ffffff';
+  bCtx.beginPath();
+  bCtx.arc(198, 128, 13, 0, Math.PI * 2);
+  bCtx.moveTo(189, 119);
+  bCtx.lineTo(207, 137);
+  bCtx.stroke();
+  // White manual icon square
+  bCtx.fillStyle = '#e5e7eb';
+  bCtx.fillRect(228, 104, 52, 48);
+  bCtx.fillStyle = '#1e293b';
+  bCtx.font = '700 11px monospace';
+  bCtx.fillText('12V', 254, 126);
+  bCtx.fillText('AGM', 254, 142);
+  // Spec text row beneath icons
+  bCtx.textAlign = 'left';
+  bCtx.fillStyle = '#e2e8f0';
+  bCtx.font = '700 13px monospace';
+  bCtx.fillText('HYUNDAI · 12V 60Ah 550CCA', 44, 174);
+  bCtx.fillStyle = '#facc15';
+  bCtx.font = '600 11px sans-serif';
+  bCtx.fillText('DANGER / POISON · KEEP OUT OF REACH', 44, 198);
+
+  // Right white factory QR / barcode service sticker (visible on right half of battery in photo)
+  bCtx.fillStyle = '#f1f5f9';
+  bCtx.fillRect(326, 132, 136, 72);
+  bCtx.fillStyle = '#0f172a';
+  for (let bx = 338; bx < 448; bx += 5) {
+    const bw = (bx * 7) % 3 === 0 ? 3 : 1.5;
+    bCtx.fillRect(bx, 142, bw, 34);
+  }
+  bCtx.font = '700 11px monospace';
+  bCtx.fillText('37110-H9000', 338, 194);
   const batteryLabel = register(finalizeTexture(batCanvas, true, aniso));
 
   // 8c. Fuse Box Lid Underside Schematic Diagram
@@ -673,47 +717,143 @@ export function createCarTextureBundle(
   }
   const radiatorCore = register(finalizeTexture(radCanvas, true, aniso, 4, 2));
 
-  // 9. 1.6L Smartstream engine cover texture
-  const [engCanvas, eCtx] = makeCanvas(512, 512);
-  eCtx.fillStyle = '#20242b';
-  eCtx.fillRect(0, 0, 512, 512);
-  for (let x = 44; x < 468; x += 28) {
-    eCtx.fillStyle = '#2c313a';
-    eCtx.fillRect(x, 30, 14, 180);
+  // 8e. Front Radiator Slam Panel Caution & A/C Refrigerant Stickers (matches bottom-left-center of photo)
+  const [decalCanvas, dCtx] = makeCanvas(512, 96);
+  dCtx.fillStyle = '#181b20';
+  dCtx.fillRect(0, 0, 512, 96);
+  // Left yellow cooling-fan caution decal
+  dCtx.fillStyle = '#facc15';
+  dCtx.fillRect(14, 14, 92, 68);
+  dCtx.fillStyle = '#111827';
+  dCtx.font = '800 14px sans-serif';
+  dCtx.fillText('CAUTION', 24, 34);
+  dCtx.font = '700 11px sans-serif';
+  dCtx.fillText('COOLING FAN', 20, 54);
+  dCtx.fillText('AUTO START', 24, 70);
+  // Center red-circle / black-box warning decal
+  dCtx.fillStyle = '#0f1318';
+  dCtx.fillRect(122, 14, 136, 68);
+  dCtx.strokeStyle = '#64748b';
+  dCtx.lineWidth = 2;
+  dCtx.strokeRect(122, 14, 136, 68);
+  dCtx.fillStyle = '#ef4444';
+  dCtx.beginPath();
+  dCtx.arc(154, 48, 20, 0, Math.PI * 2);
+  dCtx.fill();
+  dCtx.fillStyle = '#ffffff';
+  dCtx.font = '700 11px monospace';
+  dCtx.fillText('R-1234yf', 184, 42);
+  dCtx.fillText('420±25g', 184, 60);
+  // Right white emissions/belt routing spec decal
+  dCtx.fillStyle = '#e2e8f0';
+  dCtx.fillRect(276, 16, 218, 64);
+  dCtx.fillStyle = '#0f172a';
+  dCtx.font = '700 12px monospace';
+  dCtx.fillText('HYUNDAI MOTOR CO. · 1.6L', 288, 38);
+  dCtx.font = '600 10px monospace';
+  dCtx.fillText('SMARTSTREAM G1.6 · SAE 0W-20', 288, 56);
+  dCtx.fillText('CONFORMS TO U.S. EPA & CARB', 288, 70);
+  const slamPanelDecals = register(finalizeTexture(decalCanvas, true, aniso));
+
+  // 9. Photo-Accurate 2020 Hyundai Accent Matte-Charcoal Sculpted Acoustic Engine Cover (tone-on-tone embossed 16V badge)
+  const [engCanvas, eCtx] = makeCanvas(512, 384);
+  // Soft matte graphite molded foam base with subtle studio sheen gradient
+  const ecGrad = eCtx.createLinearGradient(0, 0, 512, 384);
+  ecGrad.addColorStop(0, '#383c42');
+  ecGrad.addColorStop(0.5, '#2b2f35');
+  ecGrad.addColorStop(1, '#23262c');
+  eCtx.fillStyle = ecGrad;
+  eCtx.fillRect(0, 0, 512, 384);
+
+  // Subtle OEM fine pebble-grain speckle across entire matte cover
+  for (let i = 0; i < 9000; i++) {
+    const px = (i * 83 + Math.floor(i / 17) * 31) % 512;
+    const py = (i * 139 + Math.floor(i / 11) * 23) % 384;
+    const bright = 34 + ((i * 29) % 26);
+    eCtx.fillStyle = `rgb(${bright},${bright + 2},${bright + 5})`;
+    eCtx.fillRect(px, py, 2, 2);
   }
-  eCtx.fillStyle = '#9ca3af';
-  eCtx.fillRect(36, 240, 440, 6);
-  eCtx.fillStyle = '#e5e7eb';
-  eCtx.font = '700 44px sans-serif';
+
+  // Sculpted perimeter contour shadow & inner bevel
+  eCtx.strokeStyle = 'rgba(12, 14, 18, 0.72)';
+  eCtx.lineWidth = 10;
+  eCtx.beginPath();
+  eCtx.roundRect(18, 18, 476, 348, 56);
+  eCtx.stroke();
+
+  // Molded U-shaped / shield-shaped recessed island on right-center (exact signature shape from photo!)
+  eCtx.fillStyle = '#22262b';
+  eCtx.beginPath();
+  eCtx.roundRect(230, 32, 212, 194, 42);
+  eCtx.fill();
+  eCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  eCtx.lineWidth = 4;
+  eCtx.stroke();
+
+  // Subtle recessed inner badge panel + embossed tone-on-tone "16V" & "DOHC" molding
+  eCtx.fillStyle = '#272b31';
+  eCtx.beginPath();
+  eCtx.roundRect(256, 78, 160, 74, 12);
+  eCtx.fill();
+  eCtx.strokeStyle = 'rgba(0,0,0,0.55)';
+  eCtx.lineWidth = 3;
+  eCtx.stroke();
+
+  // Embossed highlight/shadow tone-on-tone lettering (subtle dark satin grey just like the real photo!)
   eCtx.textAlign = 'center';
-  eCtx.fillText('HYUNDAI', 256, 320);
-  eCtx.fillStyle = '#93c5fd';
-  eCtx.font = '600 28px monospace';
-  eCtx.fillText('16V SMARTSTREAM G1.6', 256, 372);
-  eCtx.fillStyle = '#6b7280';
-  eCtx.font = '600 20px sans-serif';
-  eCtx.fillText('DUAL PORT INJECTION', 256, 412);
+  eCtx.fillStyle = 'rgba(0,0,0,0.65)';
+  eCtx.font = '800 34px sans-serif';
+  eCtx.fillText('16V', 337, 127);
+  eCtx.fillStyle = '#5a6069';
+  eCtx.fillText('16V', 336, 125);
+  eCtx.fillStyle = '#4a5059';
+  eCtx.font = '700 13px sans-serif';
+  eCtx.fillText('SMARTSTREAM G1.6', 336, 146);
+
+  // Subtle sculpted crease dividing oil-cap pocket side from center island
+  eCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+  eCtx.lineWidth = 3;
+  eCtx.beginPath();
+  eCtx.moveTo(205, 36);
+  eCtx.quadraticCurveTo(214, 192, 232, 340);
+  eCtx.stroke();
+
+  // Dark recessed circular rim shading around the left oil-filler cutout zone
+  const oilGrad = eCtx.createRadialGradient(128, 178, 36, 128, 178, 72);
+  oilGrad.addColorStop(0, 'rgba(8,10,12,0.85)');
+  oilGrad.addColorStop(0.7, 'rgba(18,20,24,0.45)');
+  oilGrad.addColorStop(1, 'rgba(40,44,50,0)');
+  eCtx.fillStyle = oilGrad;
+  eCtx.beginPath();
+  eCtx.arc(128, 178, 72, 0, Math.PI * 2);
+  eCtx.fill();
   const engineCover = register(finalizeTexture(engCanvas, true, aniso));
 
-  // 10. Clean studio license plate
-  const [plateCanvas, pCtx] = makeCanvas(512, 256);
-  pCtx.fillStyle = '#f3f5f8';
-  pCtx.fillRect(0, 0, 512, 256);
-  pCtx.fillStyle = '#002c5f';
-  pCtx.fillRect(0, 0, 512, 52);
+  // 10. Clean 2022 Saudi Arabia / GCC Accent studio license plate
+  const [plateCanvas, pCtx] = makeCanvas(512, 192);
+  pCtx.fillStyle = '#f5f7fa';
+  pCtx.fillRect(0, 0, 512, 192);
+  pCtx.fillStyle = '#0f172a';
   pCtx.strokeStyle = '#1e293b';
   pCtx.lineWidth = 8;
-  pCtx.strokeRect(6, 6, 500, 244);
+  pCtx.strokeRect(6, 6, 500, 180);
+  // Crisp right-hand KSA style vertical stripe accent
+  pCtx.fillStyle = '#002c5f';
+  pCtx.fillRect(438, 10, 64, 172);
   pCtx.fillStyle = '#ffffff';
-  pCtx.font = '600 24px sans-serif';
+  pCtx.font = '700 22px sans-serif';
   pCtx.textAlign = 'center';
-  pCtx.fillText('HYUNDAI MOTOR STUDIO', 256, 35);
+  pCtx.fillText('KSA', 470, 82);
+  pCtx.font = '600 16px sans-serif';
+  pCtx.fillText('GCC', 470, 118);
+  // Main centered "ACCENT" clean factory showroom lettering
   pCtx.fillStyle = '#0f172a';
-  pCtx.font = '700 76px monospace';
-  pCtx.fillText('2020 SE', 256, 166);
+  pCtx.font = '700 72px sans-serif';
+  pCtx.textAlign = 'center';
+  pCtx.fillText('ACCENT', 224, 114);
   pCtx.fillStyle = '#475569';
-  pCtx.font = '600 20px sans-serif';
-  pCtx.fillText('ACCENT STANDARD EDITION', 256, 220);
+  pCtx.font = '600 18px monospace';
+  pCtx.fillText('HYUNDAI · 2022', 224, 156);
   const licensePlate = register(finalizeTexture(plateCanvas, true, aniso));
 
   // 11. Rear metallic trunk emblems ("ACCENT" and "SE")
@@ -831,6 +971,7 @@ export function createCarTextureBundle(
     batteryLabel,
     fuseDiagram,
     radiatorCore,
+    slamPanelDecals,
     licensePlate,
     rearBadgeAccent,
     rearBadgeSe,

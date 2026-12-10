@@ -1,4 +1,4 @@
-import { RotateCcw, Smartphone, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import { Download, RotateCcw, Smartphone, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import { QualityMode, ResolvedQualityTier } from '../domain/performanceProfile';
 
 interface SettingsModalProps {
@@ -12,6 +12,8 @@ interface SettingsModalProps {
   onSelectQuality: (mode: QualityMode) => void;
   onToggleSound: () => void;
   onOpenImportDrawer: () => void;
+  onExportGlb: () => void;
+  exportingGlb?: boolean;
   onOpenAndroidApp: () => void;
   onResetAll: () => void;
 }
@@ -34,6 +36,8 @@ export function SettingsModal({
   onSelectQuality,
   onToggleSound,
   onOpenImportDrawer,
+  onExportGlb,
+  exportingGlb = false,
   onOpenAndroidApp,
   onResetAll,
 }: SettingsModalProps) {
@@ -175,6 +179,29 @@ export function SettingsModal({
               </div>
             </div>
             <span className="text-xs font-medium text-neutral-400">Open</span>
+          </button>
+
+          {/* 3b. Export Portable 2022 Accent KSA .GLB */}
+          <button
+            type="button"
+            disabled={exportingGlb}
+            onClick={onExportGlb}
+            className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:text-white disabled:opacity-60"
+          >
+            <div className="flex items-center gap-3">
+              <Download className="h-4 w-4 text-sky-400" aria-hidden="true" />
+              <div>
+                <div className="text-sm font-medium text-white">
+                  {exportingGlb ? 'Exporting 2022 Accent (.GLB)...' : 'Export 2022 Accent GCC (.GLB)'}
+                </div>
+                <div className="text-xs text-neutral-400">
+                  Download standalone binary .GLB for your Saudi Arabia app
+                </div>
+              </div>
+            </div>
+            <span className="text-xs font-medium text-sky-400">
+              {exportingGlb ? '...' : 'Save'}
+            </span>
           </button>
 
           {/* 4. Android App & Live Auto-Updates */}

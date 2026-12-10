@@ -21,10 +21,10 @@ interface SplineControl {
 }
 
 const BODY_PROFILE_CTRL: readonly SplineControl[] = [
-  // Rear bumper wrap & lower diffuser lip
-  { z: -2.18, hwBot: 0.65, hwMid: 0.72, hwBelt: 0.71, yBot: 0.25, yBelt: 0.88, yCrown: 0.90, noseSweep: 0.14 },
-  { z: -2.05, hwBot: 0.75, hwMid: 0.815, hwBelt: 0.795, yBot: 0.22, yBelt: 0.975, yCrown: 1.01, noseSweep: 0.075 },
-  { z: -1.82, hwBot: 0.815, hwMid: 0.858, hwBelt: 0.832, yBot: 0.195, yBelt: 1.008, yCrown: 1.04, noseSweep: 0.02 },
+  // Rear bumper wrap & athletic upward diffuser sweep
+  { z: -2.18, hwBot: 0.64, hwMid: 0.72, hwBelt: 0.70, yBot: 0.295, yBelt: 0.868, yCrown: 0.892, noseSweep: 0.145 },
+  { z: -2.05, hwBot: 0.75, hwMid: 0.815, hwBelt: 0.79, yBot: 0.242, yBelt: 0.958, yCrown: 0.992, noseSweep: 0.078 },
+  { z: -1.82, hwBot: 0.815, hwMid: 0.858, hwBelt: 0.83, yBot: 0.20, yBelt: 1.002, yCrown: 1.032, noseSweep: 0.02 },
   // Rear deck / C-pillar base
   { z: -1.50, hwBot: 0.836, hwMid: 0.868, hwBelt: 0.842, yBot: 0.18, yBelt: 1.012, yCrown: 1.042, noseSweep: 0.0 },
   // Rear axle / rear quarter
@@ -305,18 +305,35 @@ export function createUpperFenderShoulderGeometry(
  * (0.000mm gap — completely eliminating vertical bumper corner slits!).
  */
 export function createFrontBumperSurfaceGeometry(): THREE.BufferGeometry {
-  const segX = 32;
-  const segY = 16;
+  const segX = 48;
+  const segY = 24;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+
+  // Exact 2022 GCC cascading grille opening half-width in world Y so the painted front bumper
+  // forms a genuine recessed dark grille cavity with ZERO paint poke-through behind the diamond mesh!
+  const grilleCavityHalfWidth = (worldY: number): number => {
+    const gy = worldY - 0.502;
+    if (gy > 0.125 || gy < -0.15) return 0;
+    if (gy >= 0.082) {
+      const t = (gy - 0.082) / (0.125 - 0.082);
+      return THREE.MathUtils.lerp(0.51, 0.472, THREE.MathUtils.clamp(t, 0, 1));
+    }
+    if (gy >= -0.104) {
+      const t = (gy - -0.104) / (0.082 - -0.104);
+      return THREE.MathUtils.lerp(0.365, 0.51, THREE.MathUtils.clamp(t, 0, 1));
+    }
+    const t = (gy - -0.15) / (-0.104 - -0.15);
+    return THREE.MathUtils.lerp(0.262, 0.365, THREE.MathUtils.clamp(t, 0, 1));
+  };
 
   for (let iy = 0; iy <= segY; iy++) {
     const ty = iy / segY;
     // Exact boundary match with left & right side flanks at FRONT_NOSE_Z!
     const [edgeX, edgeY, edgeZ] = evaluateSideSurface(FRONT_NOSE_Z, ty, 1);
 
-    // Sculpted 2020 Accent front nose profile: subtle lower chin forward projection, flush grille plane
+    // Sculpted 2022 GCC Accent front nose profile: athletic lower lip, crisp recessed grille opening
     const noseProtrusion = Math.sin(ty * Math.PI * 0.88) * 0.036 - Math.pow(ty, 2) * 0.048;
     const centerZ = FRONT_NOSE_Z + noseProtrusion;
     const centerY = edgeY + 0.028 * ty;
@@ -328,8 +345,23 @@ export function createFrontBumperSurfaceGeometry(): THREE.BufferGeometry {
       const x = nx * edgeX;
       // Smooth continuous blend matching edgeZ and edgeY identically at |nx| = 1
       const blend = Math.pow(absNx, 2.15);
-      const z = THREE.MathUtils.lerp(centerZ, edgeZ, blend);
+      let z = THREE.MathUtils.lerp(centerZ, edgeZ, blend);
       const y = THREE.MathUtils.lerp(centerY, edgeY, blend);
+
+      // Smooth 58mm inward recess inside the 2022 GCC wide cascading grille polygon
+      const hw = grilleCavityHalfWidth(y);
+      if (hw > 0.01) {
+        const dxIn = hw - Math.abs(x);
+        const gy = y - 0.502;
+        const dyTop = 0.125 - gy;
+        const dyBot = gy - -0.15;
+        const edgeDist = Math.min(dxIn, dyTop, dyBot);
+        if (edgeDist > 0) {
+          const recessFactor = THREE.MathUtils.smoothstep(edgeDist, 0, 0.024);
+          z -= recessFactor * 0.058;
+        }
+      }
+
       positions.push(x, y, z);
       uvs.push(tx, ty);
     }
@@ -906,34 +938,37 @@ export function createSculptedFrontDoorSkinGeometry(
 }
 
 export function createCascadingGrilleFrameGeometry(): THREE.ExtrudeGeometry {
+  // 2022 Hyundai Accent (Saudi Arabia / GCC HC Facelift) wide diamond-mesh cascading grille surround:
+  // Upper corners flare wide (±0.545m) to merge seamlessly into the swept angular projector headlamps,
+  // tapering sharply down to a crisp inverted-trapezoid lower chin (±0.285m).
   const outer = new THREE.Shape();
-  outer.moveTo(-0.44, 0.155);
-  outer.lineTo(0.44, 0.155);
-  outer.quadraticCurveTo(0.495, 0.145, 0.48, 0.08);
-  outer.lineTo(0.405, -0.085);
-  outer.quadraticCurveTo(0.365, -0.155, 0.285, -0.165);
-  outer.lineTo(-0.285, -0.165);
-  outer.quadraticCurveTo(-0.365, -0.155, -0.405, -0.085);
-  outer.lineTo(-0.48, 0.08);
-  outer.quadraticCurveTo(-0.495, 0.145, -0.44, 0.155);
+  outer.moveTo(-0.505, 0.145);
+  outer.lineTo(0.505, 0.145);
+  outer.quadraticCurveTo(0.558, 0.142, 0.545, 0.088);
+  outer.lineTo(0.395, -0.118);
+  outer.quadraticCurveTo(0.352, -0.168, 0.278, -0.172);
+  outer.lineTo(-0.278, -0.172);
+  outer.quadraticCurveTo(-0.352, -0.168, -0.395, -0.118);
+  outer.lineTo(-0.545, 0.088);
+  outer.quadraticCurveTo(-0.558, 0.142, -0.505, 0.145);
 
   const hole = new THREE.Path();
-  hole.moveTo(-0.40, 0.12);
-  hole.lineTo(0.40, 0.12);
-  hole.lineTo(0.44, 0.07);
-  hole.lineTo(0.37, -0.072);
-  hole.lineTo(0.27, -0.13);
-  hole.lineTo(-0.27, -0.13);
-  hole.lineTo(-0.37, -0.072);
-  hole.lineTo(-0.44, 0.07);
+  hole.moveTo(-0.478, 0.12);
+  hole.lineTo(0.478, 0.12);
+  hole.lineTo(0.515, 0.082);
+  hole.lineTo(0.372, -0.102);
+  hole.lineTo(0.268, -0.146);
+  hole.lineTo(-0.268, -0.146);
+  hole.lineTo(-0.372, -0.102);
+  hole.lineTo(-0.515, 0.082);
   hole.closePath();
   outer.holes.push(hole);
 
   const geo = new THREE.ExtrudeGeometry(outer, {
     depth: 0.036,
     bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.007,
+    bevelThickness: 0.007,
+    bevelSize: 0.006,
     bevelSegments: 4,
     curveSegments: 24,
   });
@@ -943,9 +978,207 @@ export function createCascadingGrilleFrameGeometry(): THREE.ExtrudeGeometry {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    pos.setZ(i, z - x * x * 0.42);
+    pos.setZ(i, z - x * x * 0.44);
   }
   geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates the solid curved dark honeycomb backing plate inside the 2022 GCC wide diamond grille.
+ */
+export function createAccent2022GrilleBackingGeometry(): THREE.BufferGeometry {
+  const segX = 24;
+  const segY = 12;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const yMin = -0.148;
+  const yMax = 0.123;
+
+  const halfWidthAtY = (y: number): number => {
+    if (y >= 0.084) {
+      const t = (y - 0.084) / (yMax - 0.084);
+      return THREE.MathUtils.lerp(0.516, 0.48, THREE.MathUtils.clamp(t, 0, 1));
+    }
+    if (y >= -0.104) {
+      const t = (y - -0.104) / (0.084 - -0.104);
+      return THREE.MathUtils.lerp(0.372, 0.516, THREE.MathUtils.clamp(t, 0, 1));
+    }
+    const t = (y - yMin) / (-0.104 - yMin);
+    return THREE.MathUtils.lerp(0.268, 0.372, THREE.MathUtils.clamp(t, 0, 1));
+  };
+
+  for (let iy = 0; iy <= segY; iy++) {
+    const ty = iy / segY;
+    const y = THREE.MathUtils.lerp(yMin, yMax, ty);
+    const hw = halfWidthAtY(y);
+    for (let ix = 0; ix <= segX; ix++) {
+      const tx = ix / segX;
+      const x = THREE.MathUtils.lerp(-hw, hw, tx);
+      const z = -0.015 - x * x * 0.44;
+      positions.push(x, y, z);
+      uvs.push(tx, ty);
+    }
+  }
+
+  const stride = segX + 1;
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const a = iy * stride + ix;
+      const b = iy * stride + ix + 1;
+      const c = (iy + 1) * stride + ix + 1;
+      const d = (iy + 1) * stride + ix;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * True 3D parametric intersecting diagonal dark-chrome diamond mesh lattice
+ * matching the 2022 Hyundai Accent Saudi Arabia / GCC HC Facelift grille.
+ */
+export function createAccent2022DiamondMeshGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  let vertCount = 0;
+
+  // Returns max half-width of the 2022 GCC grille opening at a given local y in [-0.146, +0.120]
+  const grilleHalfWidthAtY = (y: number): number => {
+    if (y > 0.122 || y < -0.148) return 0;
+    if (y >= 0.082) {
+      const t = (y - 0.082) / 0.04;
+      return THREE.MathUtils.lerp(0.512, 0.476, t);
+    }
+    if (y >= -0.102) {
+      const t = (y - -0.102) / 0.184;
+      return THREE.MathUtils.lerp(0.368, 0.512, t);
+    }
+    const t = (y - -0.146) / 0.044;
+    return THREE.MathUtils.lerp(0.264, 0.368, t);
+  };
+
+  // Add a single faceted 3D curved rib strip between two 2D grille points
+  const addCurvedRib = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    halfThick: number,
+    depth: number,
+  ) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.008) return;
+    const nx = (-dy / len) * halfThick;
+    const ny = (dx / len) * halfThick;
+    const segs = Math.max(2, Math.ceil(len / 0.045));
+
+    const startIdx = vertCount;
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const cx = THREE.MathUtils.lerp(x0, x1, t);
+      const cy = THREE.MathUtils.lerp(y0, y1, t);
+      const zFront = 0.011 - cx * cx * 0.44;
+      const zBack = zFront - depth;
+      // 4 verts per ring: front-left, front-right, back-right, back-left
+      positions.push(
+        cx - nx, cy - ny, zFront,
+        cx + nx, cy + ny, zFront,
+        cx + nx, cy + ny, zBack,
+        cx - nx, cy - ny, zBack,
+      );
+      vertCount += 4;
+    }
+
+    for (let s = 0; s < segs; s++) {
+      const a = startIdx + s * 4;
+      const b = startIdx + (s + 1) * 4;
+      // Front face (bright specular face)
+      indices.push(a, a + 1, b + 1, a, b + 1, b);
+      // Right bevel wall
+      indices.push(a + 1, a + 2, b + 2, a + 1, b + 2, b + 1);
+      // Left bevel wall
+      indices.push(a + 3, a, b, a + 3, b, b + 3);
+    }
+  };
+
+  // Clip diagonal line y = slope * x + offset against the 2022 grille boundary
+  const slope = 0.62;
+  const spacing = 0.044;
+  for (const dir of [-1, 1] as const) {
+    const m = dir * slope;
+    for (let k = -13; k <= 13; k++) {
+      const c = k * spacing;
+      // Sample along x and collect continuous inside segments
+      let inSeg = false;
+      let segX0 = 0;
+      let segY0 = 0;
+      let lastX = 0;
+      let lastY = 0;
+      const steps = 64;
+      for (let i = 0; i <= steps; i++) {
+        const x = THREE.MathUtils.lerp(-0.52, 0.52, i / steps);
+        const y = m * x + c;
+        const hw = grilleHalfWidthAtY(y);
+        const inside = hw > 0.01 && Math.abs(x) <= hw;
+        if (inside && !inSeg) {
+          inSeg = true;
+          segX0 = x;
+          segY0 = y;
+          lastX = x;
+          lastY = y;
+        } else if (inside && inSeg) {
+          lastX = x;
+          lastY = y;
+        } else if (!inside && inSeg) {
+          addCurvedRib(segX0, segY0, lastX, lastY, 0.0038, 0.016);
+          inSeg = false;
+        }
+      }
+      if (inSeg) {
+        addCurvedRib(segX0, segY0, lastX, lastY, 0.0038, 0.016);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Sharp vertical black triangular fog-lamp housing pocket matching the
+ * 2022 Hyundai Accent Saudi Arabia / GCC HC Facelift front bumper cheeks.
+ */
+export function createAccent2022FogPocketGeometry(side: 1 | -1): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  // Tall pointed vertical arrowhead triangle sitting cleanly at outer front bumper cheeks
+  s.moveTo(-0.072 * side, -0.075);
+  s.lineTo(0.064 * side, -0.095);
+  s.quadraticCurveTo(0.088 * side, -0.02, 0.018 * side, 0.118);
+  s.quadraticCurveTo(-0.025 * side, 0.045, -0.072 * side, -0.075);
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geo.center();
   return geo;
 }
 
@@ -960,7 +1193,6 @@ export function createSculptedMirrorCapGeometry(): THREE.BufferGeometry {
     if (z < -0.024) {
       pos.setZ(i, -0.024);
     }
-    // Slight tapered aerodynamic teardrop toward outer edge
     if (y < -0.032) {
       pos.setY(i, -0.032);
     }
@@ -971,27 +1203,28 @@ export function createSculptedMirrorCapGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Large, sharp, unmistakable 2020 Hyundai Accent swept-back cat-eye headlamp housing
- * bridging seamlessly from the cascading grille top corners back across the front fender!
+ * 2022 Hyundai Accent (Saudi Arabia / GCC HC Facelift) swept angular projector headlamp housing:
+ * Inner sharp nose locks directly onto the wide dark-chrome diamond grille shoulder and sweeps
+ * aggressively back and up into the front fender crown.
  */
 export function createSweptHeadlampGeometry(
   side: 1 | -1,
   depth: number,
-  bend = 0.56,
+  bend = 0.66,
 ): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
-  // Inner sharp point kissing the cascading grille (-0.23*side), sweeping up and back onto fender (+0.23*side)
-  s.moveTo(-0.235 * side, -0.044);
-  s.quadraticCurveTo(-0.04 * side, -0.068, 0.18 * side, -0.015);
-  s.quadraticCurveTo(0.245 * side, 0.035, 0.205 * side, 0.082);
-  s.quadraticCurveTo(0.03 * side, 0.062, -0.185 * side, 0.015);
-  s.quadraticCurveTo(-0.245 * side, -0.012, -0.235 * side, -0.044);
+  s.moveTo(-0.198 * side, -0.044);
+  s.lineTo(-0.015 * side, -0.056);
+  s.quadraticCurveTo(0.125 * side, -0.022, 0.195 * side, 0.046);
+  s.quadraticCurveTo(0.208 * side, 0.072, 0.168 * side, 0.078);
+  s.quadraticCurveTo(0.02 * side, 0.052, -0.158 * side, 0.014);
+  s.quadraticCurveTo(-0.202 * side, -0.012, -0.198 * side, -0.044);
 
   const geo = new THREE.ExtrudeGeometry(s, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.007,
-    bevelSize: 0.005,
+    bevelThickness: 0.006,
+    bevelSize: 0.004,
     bevelSegments: 3,
     curveSegments: 24,
   });
@@ -1008,25 +1241,40 @@ export function createSweptHeadlampGeometry(
 }
 
 /**
- * Authentic wide wrap-around 2-piece 2020 Hyundai Accent SE taillamp housing
- * wrapping proudly around the rear quarter corner and across the trunk lid.
+ * Crisp 3D L-shaped LED DRL light-guide tube hugging the lower & outer edge of the 2022 GCC headlamp.
+ */
+export function createAccent2022DrlTubeGeometry(side: 1 | -1): THREE.TubeGeometry {
+  const pts = [
+    new THREE.Vector3(-0.168 * side, -0.036, 0.02 - 0.168 * 0.168 * 0.66),
+    new THREE.Vector3(-0.028 * side, -0.046, 0.023 - 0.028 * 0.028 * 0.66),
+    new THREE.Vector3(0.092 * side, -0.024, 0.022 - 0.092 * 0.092 * 0.66),
+    new THREE.Vector3(0.172 * side, 0.04, 0.018 - 0.172 * 0.172 * 0.66),
+    new THREE.Vector3(0.16 * side, 0.06, 0.016 - 0.16 * 0.16 * 0.66),
+  ];
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.0055, 8, false);
+}
+
+/**
+ * Authentic wide wrap-around 2-piece 2022 Hyundai Accent (Saudi Arabia / GCC Facelift) LED taillamp
+ * with razor-sharp inner trunk taper and wide sculpted quarter wrap.
  */
 export function createSweptTaillampGeometry(
   side: 1 | -1,
   depth: number,
 ): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
-  s.moveTo(-0.24 * side, -0.045);
-  s.quadraticCurveTo(-0.02 * side, -0.062, 0.195 * side, -0.056);
-  s.quadraticCurveTo(0.255 * side, -0.005, 0.215 * side, 0.072);
-  s.quadraticCurveTo(0.0, 0.072, -0.19 * side, 0.052);
-  s.quadraticCurveTo(-0.255 * side, 0.01, -0.24 * side, -0.045);
+  s.moveTo(-0.258 * side, -0.02);
+  s.lineTo(-0.038 * side, -0.06);
+  s.quadraticCurveTo(0.168 * side, -0.058, 0.232 * side, -0.016);
+  s.quadraticCurveTo(0.256 * side, 0.03, 0.206 * side, 0.068);
+  s.quadraticCurveTo(0.015 * side, 0.072, -0.198 * side, 0.042);
+  s.quadraticCurveTo(-0.256 * side, 0.02, -0.258 * side, -0.02);
 
   const geo = new THREE.ExtrudeGeometry(s, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.007,
-    bevelSize: 0.005,
+    bevelThickness: 0.006,
+    bevelSize: 0.004,
     bevelSegments: 3,
     curveSegments: 24,
   });
@@ -1036,32 +1284,86 @@ export function createSweptTaillampGeometry(
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    pos.setZ(i, z - x * x * 0.48);
+    pos.setZ(i, z - x * x * 0.34);
   }
   geo.computeVertexNormals();
   return geo;
 }
 
-export function createRadialTireGeometry(): THREE.LatheGeometry {
+/**
+ * Continuous sculpted bright-chrome U-wing trim strip outlining the 2022 GCC Accent rear bumper
+ * diffuser and framing both horizontal red lower reflectors (exact signature rear-end facelift detail!).
+ */
+export function createAccent2022RearChromeTrimGeometry(): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  // Sweeps left-to-right across the curved rear bumper:
+  // outer-left reflector surround -> step down across center diffuser top -> outer-right reflector surround
+  const profile: Array<[number, number]> = [
+    [-0.635, 0.315],
+    [-0.605, 0.358],
+    [-0.365, 0.358],
+    [-0.305, 0.318],
+    [0.0, 0.318],
+    [0.305, 0.318],
+    [0.365, 0.358],
+    [0.605, 0.358],
+    [0.635, 0.315],
+  ];
+  for (const [x, y] of profile) {
+    // Project onto exact curved rear bumper surface
+    const bumperTy = THREE.MathUtils.clamp((y - 0.25) / 0.63, 0, 1);
+    const [edgeX, , edgeZ] = evaluateSideSurface(REAR_TAIL_Z, bumperTy, 1);
+    const shelf = Math.exp(-(((bumperTy - 0.42) / 0.24) ** 2)) * 0.036;
+    const lowerTuck = bumperTy < 0.2 ? (0.2 - bumperTy) * 0.12 : 0;
+    const centerZ = REAR_TAIL_Z - shelf + lowerTuck + Math.pow(bumperTy, 1.8) * 0.068 - 0.011;
+    const nx = Math.min(1, Math.abs(x) / Math.max(0.01, edgeX));
+    const z = THREE.MathUtils.lerp(centerZ, edgeZ - 0.011, Math.pow(nx, 2.15));
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.18), 56, 0.0085, 8, false);
+}
+
+/**
+ * Matching lower chrome return accent strip beneath each horizontal red rear bumper reflector.
+ */
+export function createAccent2022ReflectorLowerChromeGeometry(side: 1 | -1): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  const xs = [0.355, 0.48, 0.615];
+  for (const ax of xs) {
+    const x = side * ax;
+    const y = 0.285;
+    const bumperTy = THREE.MathUtils.clamp((y - 0.25) / 0.63, 0, 1);
+    const [edgeX, , edgeZ] = evaluateSideSurface(REAR_TAIL_Z, bumperTy, 1);
+    const shelf = Math.exp(-(((bumperTy - 0.42) / 0.24) ** 2)) * 0.036;
+    const lowerTuck = bumperTy < 0.2 ? (0.2 - bumperTy) * 0.12 : 0;
+    const centerZ = REAR_TAIL_Z - shelf + lowerTuck + Math.pow(bumperTy, 1.8) * 0.068 - 0.012;
+    const nx = Math.min(1, Math.abs(x) / Math.max(0.01, edgeX));
+    const z = THREE.MathUtils.lerp(centerZ, edgeZ - 0.012, Math.pow(nx, 2.15));
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.007, 8, false);
+}
+
+export function createRadialTireGeometry(rimRadiusOverride?: number): THREE.LatheGeometry {
   const R = ACCENT_DIMENSIONS.tireOuterRadius;
-  const rInner = ACCENT_DIMENSIONS.rimRadius;
+  const rInner = rimRadiusOverride ?? ACCENT_DIMENSIONS.rimRadius;
   const halfW = ACCENT_DIMENSIONS.tireWidth * 0.5;
 
   const profile: THREE.Vector2[] = [
-    new THREE.Vector2(rInner, -halfW * 0.82),
-    new THREE.Vector2(rInner + 0.012, -halfW * 0.92),
-    new THREE.Vector2(rInner + 0.042, -halfW * 1.02),
-    new THREE.Vector2(rInner + 0.078, -halfW * 1.04),
-    new THREE.Vector2(R - 0.022, -halfW * 0.98),
-    new THREE.Vector2(R - 0.005, -halfW * 0.80),
+    new THREE.Vector2(rInner, -halfW * 0.84),
+    new THREE.Vector2(rInner + 0.012, -halfW * 0.94),
+    new THREE.Vector2(rInner + 0.036, -halfW * 1.02),
+    new THREE.Vector2(rInner + 0.064, -halfW * 1.03),
+    new THREE.Vector2(R - 0.02, -halfW * 0.97),
+    new THREE.Vector2(R - 0.005, -halfW * 0.8),
     new THREE.Vector2(R, -halfW * 0.46),
     new THREE.Vector2(R, halfW * 0.46),
-    new THREE.Vector2(R - 0.005, halfW * 0.80),
-    new THREE.Vector2(R - 0.022, halfW * 0.98),
-    new THREE.Vector2(rInner + 0.078, halfW * 1.04),
-    new THREE.Vector2(rInner + 0.042, halfW * 1.02),
-    new THREE.Vector2(rInner + 0.012, halfW * 0.92),
-    new THREE.Vector2(rInner, halfW * 0.82),
+    new THREE.Vector2(R - 0.005, halfW * 0.8),
+    new THREE.Vector2(R - 0.02, halfW * 0.97),
+    new THREE.Vector2(rInner + 0.064, halfW * 1.03),
+    new THREE.Vector2(rInner + 0.036, halfW * 1.02),
+    new THREE.Vector2(rInner + 0.012, halfW * 0.94),
+    new THREE.Vector2(rInner, halfW * 0.84),
   ];
 
   const geo = new THREE.LatheGeometry(profile, 56);
@@ -1075,9 +1377,9 @@ export function createWheelCoverDishGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.001, 0.006),
     new THREE.Vector2(0.044, 0.009),
     new THREE.Vector2(0.058, -0.008),
-    new THREE.Vector2(0.080, -0.003),
-    new THREE.Vector2(0.090, 0.005),
-    new THREE.Vector2(0.090, -0.012),
+    new THREE.Vector2(0.08, -0.003),
+    new THREE.Vector2(0.09, 0.005),
+    new THREE.Vector2(0.09, -0.012),
   ];
   const geo = new THREE.LatheGeometry(pts, 36);
   geo.rotateZ(-Math.PI / 2);
@@ -1085,20 +1387,52 @@ export function createWheelCoverDishGeometry(): THREE.LatheGeometry {
   return geo;
 }
 
+/**
+ * 2022 Hyundai Accent GCC 16-inch Dual-Tone Diamond-Cut Sweeping Turbine Alloy Spoke.
+ * Sculpted directional boomerang blade radiating from center hub out to the 16" outer rim lip.
+ */
 export function createSculptedWheelSpokeGeometry(): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(-0.012, 0.048);
-  shape.lineTo(0.011, 0.048);
-  shape.lineTo(0.0075, 0.186);
-  shape.lineTo(-0.0075, 0.186);
+  shape.moveTo(-0.016, 0.048);
+  shape.lineTo(0.014, 0.048);
+  shape.quadraticCurveTo(0.036, 0.128, 0.024, 0.205);
+  shape.lineTo(-0.004, 0.208);
+  shape.quadraticCurveTo(0.008, 0.128, -0.016, 0.048);
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.012,
+    depth: 0.014,
     bevelEnabled: true,
     bevelThickness: 0.004,
     bevelSize: 0.003,
     bevelSegments: 2,
+    curveSegments: 14,
+  });
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Recessed gunmetal-graphite secondary split spoke paired behind each diamond-cut turbine blade
+ * on the 2022 Hyundai Accent GCC 16-inch dual-tone alloy wheels.
+ */
+export function createAccent2022SecondarySpokeGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.024, 0.052);
+  shape.lineTo(-0.006, 0.052);
+  shape.quadraticCurveTo(-0.026, 0.132, -0.042, 0.204);
+  shape.lineTo(-0.06, 0.198);
+  shape.quadraticCurveTo(-0.042, 0.128, -0.024, 0.052);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.011,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.002,
+    bevelSegments: 2,
+    curveSegments: 12,
   });
   geo.rotateY(Math.PI / 2);
   geo.computeVertexNormals();

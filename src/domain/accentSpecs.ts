@@ -118,7 +118,7 @@ export interface VehicleInteractiveState {
 }
 
 export const INITIAL_VEHICLE_STATE: VehicleInteractiveState = {
-  paintId: 'frost-white-pearl',
+  paintId: 'olympus-silver',
   interiorId: 'black-cloth',
   doorsOpen: false,
   hoodOpen: false,

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Box, Eye, EyeOff, Focus, Layers, RotateCcw, Upload, X } from 'lucide-react';
+import { Box, Download, Eye, EyeOff, Focus, Layers, RotateCcw, Upload, X } from 'lucide-react';
 import { CustomModelSummary, CustomPartInfo } from '../domain/customModelLogic';
 import { INTERACTIVE_PARTS_CATALOG } from '../domain/interactiveComponents';
 
@@ -16,6 +16,8 @@ interface ModelImportDrawerProps {
   onSelectFile: (file: File) => void;
   onUseBuiltInModel: () => void;
   onUseBundledHyundai?: () => void;
+  onExportGlb?: () => void;
+  exportingGlb?: boolean;
   onSelectCustomPart: (part: CustomPartInfo) => void;
   onToggleHidePart: (meshKey: string) => void;
   onToggleIsolatePart: (meshKey: string) => void;
@@ -34,6 +36,8 @@ export function ModelImportDrawer({
   onSelectFile,
   onUseBuiltInModel,
   onUseBundledHyundai,
+  onExportGlb,
+  exportingGlb = false,
   onSelectCustomPart,
   onToggleHidePart,
   onToggleIsolatePart,
@@ -269,14 +273,25 @@ export function ModelImportDrawer({
         ) : (
           /* Helpful Guide + Quick Switch Back to Bundled Real Hyundai .GLB */
           <div className="space-y-4 border-t border-white/10 pt-4 text-xs leading-relaxed text-slate-300">
+            {onExportGlb && (
+              <button
+                type="button"
+                disabled={exportingGlb}
+                onClick={onExportGlb}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#002C5F] px-3 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#003b7e] disabled:opacity-60"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                {exportingGlb ? 'Exporting 2022 Accent .GLB...' : 'Export 2022 Accent GCC (.GLB)'}
+              </button>
+            )}
             {onUseBundledHyundai && (
               <button
                 type="button"
                 onClick={onUseBundledHyundai}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10"
               >
                 <Box className="h-3.5 w-3.5" aria-hidden="true" />
-                Switch to Bundled Real Hyundai (.GLB)
+                Switch to Legacy Bundled (.GLB)
               </button>
             )}
             <div className="flex items-start gap-2.5">

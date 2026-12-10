@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
@@ -8,6 +9,8 @@ import './index.css';
 // Inside the native Android Capacitor APK, local files are already packed natively
 // and CapacitorUpdater handles automatic background OTA bundle updates.
 if (Capacitor.isNativePlatform()) {
+  // Acknowledge boot immediately before React/3D mount so OTA bundles never roll back on slower phones
+  CapacitorUpdater.notifyAppReady().catch(() => {});
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
       .getRegistrations()

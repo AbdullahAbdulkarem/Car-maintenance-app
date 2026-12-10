@@ -22,6 +22,7 @@ import {
 } from './domain/interactiveComponents';
 import { QualityMode, ResolvedQualityTier } from './domain/performanceProfile';
 import { MaintenanceGuideStep } from './domain/maintenanceGuides';
+import { getExteriorFinish, getInteriorFinish } from './domain/studioLogic';
 import { CustomGlbSource } from './three/customGlbLoader';
 import { studioAudio } from './three/studioAudio';
 
@@ -89,14 +90,14 @@ export default function App() {
   const [mountedDrawers, setMountedDrawers] = useState<Set<ActiveDrawer>>(() => new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [androidModalOpen, setAndroidModalOpen] = useState(false);
+  const [exportingGlb, setExportingGlb] = useState(false);
   const updater = useAppUpdater();
 
-  // Bundled Real Hyundai .GLB (default) + Custom .GLB / .GLTF Model State
-  const [customModelSource, setCustomModelSource] = useState<CustomGlbSource | null>(
-    DEFAULT_BUNDLED_SOURCE,
-  );
+  // Default to the millimeter-accurate 2022 Hyundai Accent (Saudi Arabia / GCC) articulated 3D model;
+  // custom or legacy .GLB models remain loadable on demand via Model Manager.
+  const [customModelSource, setCustomModelSource] = useState<CustomGlbSource | null>(null);
   const [customSummary, setCustomSummary] = useState<CustomModelSummary | null>(null);
-  const [customLoading, setCustomLoading] = useState(true);
+  const [customLoading, setCustomLoading] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
   const [selectedCustomPart, setSelectedCustomPart] = useState<CustomPartInfo | null>(null);
   const [isolatedCustomMeshKey, setIsolatedCustomMeshKey] = useState<string | null>(null);
@@ -416,6 +417,21 @@ export default function App() {
     [handleSelectDrawer],
   );
 
+  const handleExportGlb = useCallback(async () => {
+    if (exportingGlb) return;
+    studioAudio.playDetentClick();
+    setExportingGlb(true);
+    try {
+      const { exportAccent2022KsaGlb } = await import('./three/exportAccentGlb');
+      await exportAccent2022KsaGlb(
+        getExteriorFinish(vehicleState.paintId),
+        getInteriorFinish(vehicleState.interiorId),
+      );
+    } finally {
+      setExportingGlb(false);
+    }
+  }, [exportingGlb, vehicleState.interiorId, vehicleState.paintId]);
+
   const navItems: Array<{ id: ActiveDrawer; label: string; shortLabel: string }> = [
     { id: 'none', label: 'Studio', shortLabel: 'Studio' },
     { id: 'service', label: 'Service', shortLabel: 'Service' },
@@ -462,8 +478,8 @@ export default function App() {
       <header className="pt-safe fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[#07080a]/95">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-8 sm:px-6">
           <h1 className="shrink-0 whitespace-nowrap font-[family-name:var(--font-display)] text-sm font-semibold tracking-tight text-white sm:text-base">
-            <span className="sm:hidden">Accent SE</span>
-            <span className="hidden sm:inline">2020 Hyundai Accent SE</span>
+            <span className="sm:hidden">Accent 2022</span>
+            <span className="hidden sm:inline">2022 Hyundai Accent GCC</span>
           </h1>
 
           <nav
@@ -652,6 +668,8 @@ export default function App() {
             onSelectFile={handleSelectCustomFile}
             onUseBuiltInModel={handleUseBuiltInModel}
             onUseBundledHyundai={handleUseBundledHyundaiModel}
+            onExportGlb={handleExportGlb}
+            exportingGlb={exportingGlb}
             onSelectCustomPart={handleSelectCustomPart}
             onToggleHidePart={handleToggleHideCustomPart}
             onToggleIsolatePart={handleToggleIsolateCustomPart}
@@ -697,6 +715,8 @@ export default function App() {
             onSelectQuality={handleSelectQuality}
             onToggleSound={() => updateVehicleState({ soundEnabled: !vehicleState.soundEnabled })}
             onOpenImportDrawer={() => handleSelectDrawer('import')}
+            onExportGlb={handleExportGlb}
+            exportingGlb={exportingGlb}
             onOpenAndroidApp={() => setAndroidModalOpen(true)}
             onResetAll={handleResetAll}
           />

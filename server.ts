@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,11 +82,16 @@ async function startServer() {
       const host = req.headers['x-forwarded-host'] || req.get('host');
       const origin = host ? `${proto}://${host}` : '';
       const bundleStat = fs.statSync(bundlePath);
+      const bundleChecksum = crypto
+        .createHash('sha256')
+        .update(fs.readFileSync(bundlePath))
+        .digest('hex');
       res.json({
         available: true,
         version: raw.version,
         updatedAt: raw.updatedAt || bundleStat.mtime.toISOString(),
         notes: raw.notes || '',
+        checksum: bundleChecksum,
         bundleSizeBytes: bundleStat.size,
         bundleZipUrl: `${origin}/ota/web-bundle.zip`,
         apkUrl: `${origin}/Hyundai-Accent-3D-Studio.apk`,

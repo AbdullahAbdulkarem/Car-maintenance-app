@@ -1,6 +1,7 @@
 export interface RemoteAppRelease {
   version: string;
   bundleZipUrl: string | null;
+  bundleChecksum?: string | null;
   apkUrl: string | null;
   releasePageUrl: string;
   publishedAt: string | null;
@@ -9,6 +10,17 @@ export interface RemoteAppRelease {
 export interface GithubReleaseAssetLike {
   name?: string;
   browser_download_url?: string;
+  digest?: string;
+}
+
+/**
+ * Extracts a normalized 64-character lowercase SHA-256 hex digest from either
+ * a plain hex string or a GitHub Releases API digest ("sha256:...").
+ */
+export function extractSha256Hex(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/^sha256:/i, '').toLowerCase();
+  return /^[0-9a-f]{64}$/.test(cleaned) ? cleaned : null;
 }
 
 export interface GithubReleaseApiResponseLike {
@@ -173,6 +185,7 @@ export function parseGithubReleaseManifest(
   return {
     version,
     bundleZipUrl: bundleAsset?.browser_download_url ?? null,
+    bundleChecksum: extractSha256Hex(bundleAsset?.digest),
     apkUrl: apkAsset?.browser_download_url ?? null,
     releasePageUrl: payload.html_url || fallbackReleasePage,
     publishedAt: payload.updated_at || payload.published_at || null,
