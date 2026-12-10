@@ -23,6 +23,8 @@ export interface EngineBayBuildContext {
 
 export interface EngineBayHandle {
   group: THREE.Group;
+  cadEngineMount: THREE.Group;
+  setProceduralCoreVisible: (visible: boolean) => void;
   update: (
     state: VehicleInteractiveState,
     dt: number,
@@ -432,6 +434,19 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
   const engineBlockGroup = new THREE.Group();
   engineBlockGroup.position.set(-0.06, 0.0, 0.02);
   group.add(engineBlockGroup);
+
+  // Precision mount node for the real 211-piece OpenCascade/CadQuery DOHC engine GLB
+  const cadEngineMount = new THREE.Group();
+  cadEngineMount.name = 'RealCadEngineMount';
+  cadEngineMount.position.set(-0.06, -0.025, 0.02);
+  cadEngineMount.scale.setScalar(0.68);
+  group.add(cadEngineMount);
+
+  let proceduralCoreVisible = true;
+  const setProceduralCoreVisible = (visible: boolean) => {
+    proceduralCoreVisible = visible;
+    engineBlockGroup.visible = visible;
+  };
 
   const internals = buildSmartstreamEngineInternals({
     textures,
@@ -1509,84 +1524,86 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     // Hide inter-subsystem bridging hoses/cables cleanly during Explode/Teardown so ZERO severed spaghetti floats!
     bayRoutingGroup.visible = starkExplodeVal < 0.08 && engineExplodeVal < 0.12;
 
-    // Lift entire 1.6L engine core smoothly up out of engine bay during Stark teardown!
-    const vibAmp = currentRpm > 40 ? 0.0014 + (currentRpm / 6300) * 0.0016 : 0;
-    const engineCoreLiftY = engineExplodeVal * 0.62;
-    engineBlockGroup.position.set(
-      -0.06 + Math.sin(elapsed * 48) * vibAmp,
-      engineCoreLiftY + Math.cos(elapsed * 96) * (vibAmp * 0.6),
-      0.02 + engineExplodeVal * 0.10,
-    );
-
-    // Update all 7 internal Smartstream engine layers (cams, head, pistons, block, crank, oil pan)
-    internals.update(engineExplodeVal, crankAngle, elapsed, allowIdleHover);
-
-    // Float peripheral engine attachments radially outward during Engine Teardown!
-    const eBob = allowIdleHover ? engineExplodeVal * 0.012 : 0;
-    coilsGroup.position.set(
-      0,
-      engineExplodeVal * 0.72 + Math.sin(elapsed * 2.1) * eBob,
-      engineExplodeVal * -0.04,
-    );
-    fuelRailGroup.position.set(
-      engineExplodeVal * 0.06,
-      engineExplodeVal * 0.34 + Math.sin(elapsed * 1.8 + 0.7) * eBob,
-      engineExplodeVal * 0.24,
-    );
-    intakeManifoldGroup.position.set(
-      0,
-      engineExplodeVal * 0.16 + Math.sin(elapsed * 1.7 + 1.4) * eBob,
-      engineExplodeVal * 0.34,
-    );
-    exhaustManifoldGroup.position.set(
-      0,
-      engineExplodeVal * 0.14 + Math.sin(elapsed * 1.9 + 2.2) * eBob,
-      engineExplodeVal * -0.32,
-    );
-    beltSystemGroup.position.set(
-      -0.275 - engineExplodeVal * 0.30,
-      engineExplodeVal * 0.04 + Math.sin(elapsed * 2.0 + 3.0) * eBob,
-      0.03,
-    );
-
-    // Acoustic Engine Cover: either floats at top of Stark teardown stack OR lifts/hides when manually removed
-    if (engineExplodeVal > 0.08) {
-      removableCoverGroup.visible = true;
-      removableCoverGroup.position.set(
-        0,
-        0.178 + engineExplodeVal * 0.88 + Math.sin(elapsed * 1.6 + 0.2) * eBob,
-        0.02 + engineExplodeVal * -0.10,
+    if (proceduralCoreVisible) {
+      // Lift entire 1.6L engine core smoothly up out of engine bay during Stark teardown!
+      const vibAmp = currentRpm > 40 ? 0.0014 + (currentRpm / 6300) * 0.0016 : 0;
+      const engineCoreLiftY = engineExplodeVal * 0.62;
+      engineBlockGroup.position.set(
+        -0.06 + Math.sin(elapsed * 48) * vibAmp,
+        engineCoreLiftY + Math.cos(elapsed * 96) * (vibAmp * 0.6),
+        0.02 + engineExplodeVal * 0.10,
       );
-      removableCoverGroup.rotation.x = engineExplodeVal * 0.08;
-    } else {
-      removableCoverGroup.position.set(0, 0.178 + coverLift * 0.24, 0.02 + coverLift * 0.06);
-      removableCoverGroup.rotation.x = coverLift * 0.22;
-      removableCoverGroup.visible = coverLift < 0.42;
-    }
 
-    // Update Stark precision tether guide lines only when positions actually changed
-    const showEngineTethers = engineExplodeVal > 0.04;
-    const tethersDirty =
-      showEngineTethers !== engineTethers.visible ||
-      allowIdleHover ||
-      Math.abs(engineExplodeVal - prevEngineExplode) > 0.0005 ||
-      Math.abs(starkExplodeVal - prevStarkExplode) > 0.0005;
-    engineTethers.visible = showEngineTethers;
-    if (showEngineTethers && tethersDirty) {
-      const cy = internals.layers.blockCore.position.y;
-      setTether(0, 0, cy + 0.06, 0, 0, removableCoverGroup.position.y, removableCoverGroup.position.z);
-      setTether(1, 0, cy + 0.06, 0, 0, coilsGroup.position.y + 0.15, coilsGroup.position.z);
-      setTether(2, 0, cy + 0.06, 0, 0, internals.layers.valveCover.position.y + 0.11, internals.layers.valveCover.position.z);
-      setTether(3, 0, cy + 0.06, 0, internals.layers.camshafts.position.x, internals.layers.camshafts.position.y + 0.09, internals.layers.camshafts.position.z);
-      setTether(4, 0, cy + 0.06, 0, 0, internals.layers.cylinderHead.position.y + 0.05, 0);
-      setTether(5, 0, cy + 0.06, 0, 0, internals.layers.pistonsRods.position.y, internals.layers.pistonsRods.position.z);
-      setTether(6, 0, cy - 0.08, 0, 0, internals.layers.crankshaft.position.y - 0.10, internals.layers.crankshaft.position.z);
-      setTether(7, 0, cy - 0.08, 0, 0, internals.layers.oilSump.position.y - 0.15, 0);
-      setTether(8, 0, cy + 0.06, 0.11, 0, intakeManifoldGroup.position.y + 0.08, intakeManifoldGroup.position.z + 0.20);
-      setTether(9, 0, cy + 0.04, -0.11, 0, exhaustManifoldGroup.position.y + 0.04, exhaustManifoldGroup.position.z - 0.16);
-      setTether(10, -0.22, cy, 0.02, beltSystemGroup.position.x, beltSystemGroup.position.y, beltSystemGroup.position.z);
-      setTether(11, 0, cy + 0.08, 0.12, fuelRailGroup.position.x, fuelRailGroup.position.y + 0.12, fuelRailGroup.position.z + 0.14);
-      tetherGeo.attributes.position.needsUpdate = true;
+      // Update all 7 internal Smartstream engine layers (cams, head, pistons, block, crank, oil pan)
+      internals.update(engineExplodeVal, crankAngle, elapsed, allowIdleHover);
+
+      // Float peripheral engine attachments radially outward during Engine Teardown!
+      const eBob = allowIdleHover ? engineExplodeVal * 0.012 : 0;
+      coilsGroup.position.set(
+        0,
+        engineExplodeVal * 0.72 + Math.sin(elapsed * 2.1) * eBob,
+        engineExplodeVal * -0.04,
+      );
+      fuelRailGroup.position.set(
+        engineExplodeVal * 0.06,
+        engineExplodeVal * 0.34 + Math.sin(elapsed * 1.8 + 0.7) * eBob,
+        engineExplodeVal * 0.24,
+      );
+      intakeManifoldGroup.position.set(
+        0,
+        engineExplodeVal * 0.16 + Math.sin(elapsed * 1.7 + 1.4) * eBob,
+        engineExplodeVal * 0.34,
+      );
+      exhaustManifoldGroup.position.set(
+        0,
+        engineExplodeVal * 0.14 + Math.sin(elapsed * 1.9 + 2.2) * eBob,
+        engineExplodeVal * -0.32,
+      );
+      beltSystemGroup.position.set(
+        -0.275 - engineExplodeVal * 0.30,
+        engineExplodeVal * 0.04 + Math.sin(elapsed * 2.0 + 3.0) * eBob,
+        0.03,
+      );
+
+      // Acoustic Engine Cover: either floats at top of Stark teardown stack OR lifts/hides when manually removed
+      if (engineExplodeVal > 0.08) {
+        removableCoverGroup.visible = true;
+        removableCoverGroup.position.set(
+          0,
+          0.178 + engineExplodeVal * 0.88 + Math.sin(elapsed * 1.6 + 0.2) * eBob,
+          0.02 + engineExplodeVal * -0.10,
+        );
+        removableCoverGroup.rotation.x = engineExplodeVal * 0.08;
+      } else {
+        removableCoverGroup.position.set(0, 0.178 + coverLift * 0.24, 0.02 + coverLift * 0.06);
+        removableCoverGroup.rotation.x = coverLift * 0.22;
+        removableCoverGroup.visible = coverLift < 0.42;
+      }
+
+      // Update Stark precision tether guide lines only when positions actually changed
+      const showEngineTethers = engineExplodeVal > 0.04;
+      const tethersDirty =
+        showEngineTethers !== engineTethers.visible ||
+        allowIdleHover ||
+        Math.abs(engineExplodeVal - prevEngineExplode) > 0.0005 ||
+        Math.abs(starkExplodeVal - prevStarkExplode) > 0.0005;
+      engineTethers.visible = showEngineTethers;
+      if (showEngineTethers && tethersDirty) {
+        const cy = internals.layers.blockCore.position.y;
+        setTether(0, 0, cy + 0.06, 0, 0, removableCoverGroup.position.y, removableCoverGroup.position.z);
+        setTether(1, 0, cy + 0.06, 0, 0, coilsGroup.position.y + 0.15, coilsGroup.position.z);
+        setTether(2, 0, cy + 0.06, 0, 0, internals.layers.valveCover.position.y + 0.11, internals.layers.valveCover.position.z);
+        setTether(3, 0, cy + 0.06, 0, internals.layers.camshafts.position.x, internals.layers.camshafts.position.y + 0.09, internals.layers.camshafts.position.z);
+        setTether(4, 0, cy + 0.06, 0, 0, internals.layers.cylinderHead.position.y + 0.05, 0);
+        setTether(5, 0, cy + 0.06, 0, 0, internals.layers.pistonsRods.position.y, internals.layers.pistonsRods.position.z);
+        setTether(6, 0, cy - 0.08, 0, 0, internals.layers.crankshaft.position.y - 0.10, internals.layers.crankshaft.position.z);
+        setTether(7, 0, cy - 0.08, 0, 0, internals.layers.oilSump.position.y - 0.15, 0);
+        setTether(8, 0, cy + 0.06, 0.11, 0, intakeManifoldGroup.position.y + 0.08, intakeManifoldGroup.position.z + 0.20);
+        setTether(9, 0, cy + 0.04, -0.11, 0, exhaustManifoldGroup.position.y + 0.04, exhaustManifoldGroup.position.z - 0.16);
+        setTether(10, -0.22, cy, 0.02, beltSystemGroup.position.x, beltSystemGroup.position.y, beltSystemGroup.position.z);
+        setTether(11, 0, cy + 0.08, 0.12, fuelRailGroup.position.x, fuelRailGroup.position.y + 0.12, fuelRailGroup.position.z + 0.14);
+        tetherGeo.attributes.position.needsUpdate = true;
+      }
     }
 
     // Float surrounding engine-bay subsystems outward radially during Full Car Stark Explode!
@@ -1648,5 +1665,5 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     return moving;
   };
 
-  return { group, update };
+  return { group, cadEngineMount, setProceduralCoreVisible, update };
 }

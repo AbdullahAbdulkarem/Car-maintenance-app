@@ -30,6 +30,7 @@ import {
   getStudioEnvironment,
 } from '../domain/studioLogic';
 import { AccentModelHandle, buildAccent2020Model } from '../three/buildAccentModel';
+import { CadEngineHandle, loadCadEngineModel } from '../three/cadEngineLoader';
 import { createCarTextureBundle } from '../three/carTextures';
 import { CustomGlbHandle, CustomGlbSource, loadCustomGlbModel } from '../three/customGlbLoader';
 
@@ -422,6 +423,34 @@ export function AccentViewport({
     // Deferred until X-Ray, hood/doors open, engine teardown, section cut, or built-in model switch
     // so cold-start boot & mobile RAM stay ultra-lean!
     let carModel: AccentModelHandle | null = null;
+    let cadEngine: CadEngineHandle | null = null;
+    let cadEngineLoading = false;
+
+    const ensureCadEngine = (rig: AccentModelHandle) => {
+      if (cadEngine || cadEngineLoading) return;
+      cadEngineLoading = true;
+      loadCadEngineModel(textures)
+        .then((loaded) => {
+          if (disposed) {
+            loaded.dispose();
+            return;
+          }
+          cadEngine = loaded;
+          rig.cadEngineMount.add(loaded.root);
+          rig.setProceduralEngineCoreVisible(false);
+          loaded.setHologram(stateRef.current.hologramMode);
+          if (isolatedBuiltInPartIdRef.current) {
+            loaded.setIsolatedPart(isolatedBuiltInPartIdRef.current);
+          }
+          loaded.update(stateRef.current, 0.016, 0, false);
+          requestRender();
+        })
+        .catch(() => {
+          // Graceful fallback: keep procedural Smartstream engine core visible if GLB fetch fails
+          cadEngineLoading = false;
+        });
+    };
+
     const ensureCarModel = (): AccentModelHandle => {
       if (!carModel) {
         carModel = buildAccent2020Model(
@@ -436,6 +465,7 @@ export function AccentViewport({
           carModel.setIsolatedPart(isolatedBuiltInPartIdRef.current);
         }
         scene.add(carModel.root);
+        ensureCadEngine(carModel);
       }
       return carModel;
     };
@@ -753,6 +783,7 @@ export function AccentViewport({
     syncBuiltInIsolationRef.current = (partId: InteractivePartId | null) => {
       if (carModel) {
         carModel.setIsolatedPart(partId);
+        cadEngine?.setIsolatedPart(partId);
         requestRender();
       }
     };
@@ -775,9 +806,9 @@ export function AccentViewport({
 
     focusBuiltInPartRef.current = (partId: InteractivePartId) => {
       const rig = ensureCarModel();
-      const bounds = rig.getPartWorldBounds(partId);
+      const bounds = cadEngine?.getPartWorldBounds(partId) ?? rig.getPartWorldBounds(partId);
       if (!bounds) return;
-      const dist = Math.max(0.52, Math.min(2.6, bounds.radius * 2.85));
+      const dist = Math.max(0.48, Math.min(2.6, bounds.radius * 2.85));
       _desiredTarget.copy(bounds.center);
       _desiredCamPos.set(
         bounds.center.x + dist * 0.74,
@@ -842,6 +873,7 @@ export function AccentViewport({
 
     applyHologramRef.current = (enabled: boolean) => {
       carModel?.applyHologram(enabled);
+      cadEngine?.setHologram(enabled);
       requestRender();
     };
 
@@ -896,7 +928,7 @@ export function AccentViewport({
     let lastHoveredKey: string | null = null;
 
     type PickResult =
-      | { kind: 'accent'; partId: InteractivePartId }
+      | { kind: 'accent'; partId: InteractivePartId; cadLabel?: string }
       | { kind: 'custom'; part: CustomPartInfo };
 
     const pickScenePart = (clientX: number, clientY: number): PickResult | null => {
@@ -914,26 +946,34 @@ export function AccentViewport({
           (stateRef.current.bodyXray > 0.08 ||
             stateRef.current.engineExplode > 0.02 ||
             stateRef.current.hoodOpen ||
-            stateRef.current.starkExplode > 0.15);
+            stateRef.current.starkExplode > 0.15 ||
+            stateRef.current.sectionCut > 0.04);
         const ghostEngineFocus =
           engineOverlayActive &&
-          (stateRef.current.bodyXray > 0.25 || stateRef.current.engineExplode > 0.02) &&
+          (stateRef.current.bodyXray > 0.25 ||
+            stateRef.current.engineExplode > 0.02 ||
+            stateRef.current.sectionCut > 0.08) &&
           stateRef.current.starkExplode < 0.2;
 
-        // When X-ray cutaway or engine teardown is active inside the bundled GLB, taps pass straight to internal parts
+        // When X-ray cutaway, section cut, or engine teardown is active inside the bundled GLB,
+        // taps pass straight to the real 211-piece CAD engine & Accent bay components
         if (engineOverlayActive && carModel) {
-          const engineHits = raycaster.intersectObjects(carModel.engineInteractiveMeshes, false);
+          const targets = cadEngine
+            ? [...cadEngine.interactiveMeshes, ...carModel.engineInteractiveMeshes]
+            : carModel.engineInteractiveMeshes;
+          const engineHits = raycaster.intersectObjects(targets, false);
           for (const hit of engineHits) {
             if (!isObjectVisibleInTree(hit.object)) continue;
             const partId = hit.object.userData?.partId as InteractivePartId | undefined;
             if (partId && INTERACTIVE_PARTS_CATALOG[partId]) {
+              const cadLabel = hit.object.userData?.cadPartLabel as string | undefined;
               if (ghostEngineFocus) {
-                return { kind: 'accent', partId };
+                return { kind: 'accent', partId, cadLabel };
               }
               const bodyHits = raycaster.intersectObjects(customModel.interactiveMeshes, false);
               const firstBody = bodyHits.find((b) => isObjectVisibleInTree(b.object));
               if (!firstBody || hit.distance <= firstBody.distance) {
-                return { kind: 'accent', partId };
+                return { kind: 'accent', partId, cadLabel };
               }
               break;
             }
@@ -953,12 +993,16 @@ export function AccentViewport({
       }
 
       if (!carModel) return null;
-      const hits = raycaster.intersectObjects(carModel.interactiveMeshes, false);
+      const targets = cadEngine
+        ? [...cadEngine.interactiveMeshes, ...carModel.interactiveMeshes]
+        : carModel.interactiveMeshes;
+      const hits = raycaster.intersectObjects(targets, false);
       for (const hit of hits) {
         if (!isObjectVisibleInTree(hit.object)) continue;
         const partId = hit.object.userData?.partId as InteractivePartId | undefined;
         if (partId && INTERACTIVE_PARTS_CATALOG[partId]) {
-          return { kind: 'accent', partId };
+          const cadLabel = hit.object.userData?.cadPartLabel as string | undefined;
+          return { kind: 'accent', partId, cadLabel };
         }
       }
       return null;
@@ -989,10 +1033,12 @@ export function AccentViewport({
       if (hit) {
         if (hit.kind === 'accent') {
           const spec = INTERACTIVE_PARTS_CATALOG[hit.partId];
-          lastHoveredKey = hit.partId;
+          lastHoveredKey = hit.cadLabel ?? hit.partId;
           setHoveredPart({
-            name: spec.name,
-            hint: `${spec.estimatedCostOem} · ${spec.actionLabel(stateRef.current)}`,
+            name: hit.cadLabel ?? spec.name,
+            hint: hit.cadLabel
+              ? `${spec.name} · ${spec.estimatedCostOem}`
+              : `${spec.estimatedCostOem} · ${spec.actionLabel(stateRef.current)}`,
             x: e.clientX,
             y: e.clientY,
           });
@@ -1367,9 +1413,8 @@ export function AccentViewport({
             rig.setEngineOnlyMode(true);
             rig.root.visible = true;
             // Let engine bay remain unsliced when slicing exterior Z so internals reveal dramatically!
-            rig.setClippingPlanes(
-              stateRef.current.sectionAxis === 'y' ? activeClipPlanes : [],
-            );
+            const engPlanes = stateRef.current.sectionAxis === 'y' ? activeClipPlanes : [];
+            rig.setClippingPlanes(engPlanes);
             rig.setSelectedPart(selectedPartIdRef.current, elapsed);
             const engMoving = rig.updateKinematics(
               stateRef.current,
@@ -1378,6 +1423,13 @@ export function AccentViewport({
               activeProfile.idleHoverBob,
             );
             if (engMoving) needsMoreFrames = true;
+            if (cadEngine) {
+              cadEngine.setClippingPlanes(engPlanes);
+              cadEngine.setSelectedPart(selectedPartIdRef.current, elapsed);
+              if (cadEngine.update(stateRef.current, dt, elapsed, activeProfile.idleHoverBob)) {
+                needsMoreFrames = true;
+              }
+            }
           } else if (carModel && carModel.root.visible) {
             carModel.root.visible = false;
           }
@@ -1395,6 +1447,14 @@ export function AccentViewport({
           );
           if (kinematicsMoving) {
             needsMoreFrames = true;
+          }
+          if (cadEngine) {
+            const engPlanes = stateRef.current.sectionAxis === 'y' ? activeClipPlanes : [];
+            cadEngine.setClippingPlanes(engPlanes);
+            cadEngine.setSelectedPart(selectedPartIdRef.current, elapsed);
+            if (cadEngine.update(stateRef.current, dt, elapsed, activeProfile.idleHoverBob)) {
+              needsMoreFrames = true;
+            }
           }
         }
 
@@ -1506,6 +1566,7 @@ export function AccentViewport({
       if (customModel) {
         customModel.dispose();
       }
+      cadEngine?.dispose();
       carModel?.dispose();
       textures.dispose();
       envTargetDark.dispose();

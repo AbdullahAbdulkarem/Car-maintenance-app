@@ -58,6 +58,8 @@ export interface AccentModelHandle {
   root: THREE.Group;
   interactiveMeshes: THREE.Object3D[];
   engineInteractiveMeshes: THREE.Object3D[];
+  cadEngineMount: THREE.Group;
+  setProceduralEngineCoreVisible: (visible: boolean) => void;
   setEngineOnlyMode: (engineOnly: boolean) => void;
   setClippingPlanes: (planes: THREE.Plane[]) => void;
   setSelectedPart: (partId: InteractivePartId | null, elapsedSec: number) => void;
@@ -2628,6 +2630,8 @@ export function buildAccent2020Model(
     root,
     interactiveMeshes,
     engineInteractiveMeshes,
+    cadEngineMount: engineBayHandle.cadEngineMount,
+    setProceduralEngineCoreVisible: engineBayHandle.setProceduralCoreVisible,
     setEngineOnlyMode,
     setClippingPlanes,
     setSelectedPart,

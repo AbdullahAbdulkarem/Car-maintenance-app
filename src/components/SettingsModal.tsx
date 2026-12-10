@@ -214,6 +214,9 @@ export function SettingsModal({
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset Vehicle &amp; Camera to Showroom Stance</span>
             </button>
+            <p className="mt-3 text-center text-[11px] text-neutral-500">
+              4-cylinder CAD engine geometry © SampleSize_1 (CC BY 4.0)
+            </p>
           </div>
         </div>
       </div>
