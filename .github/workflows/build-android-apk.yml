@@ -31,7 +31,7 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Compute monotonic build version (strictly newer than 1.0.x studio builds)
         id: meta

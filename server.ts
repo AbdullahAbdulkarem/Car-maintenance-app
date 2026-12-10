@@ -3,19 +3,22 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACCENT_SPECIALIST_SYSTEM_PROMPT } from './src/domain/accentSpecs';
+import { ACCENT_SPECIALIST_SYSTEM_PROMPT } from './src/domain/accentSpecs.ts';
 import {
   validateChatRequest,
   validateImageRequest,
   validateTtsRequest,
-} from './src/domain/studioLogic';
-import { classifyGeminiError, getGeminiClient } from './server/gemini';
+} from './src/domain/studioLogic.ts';
+import { classifyGeminiError, getGeminiClient } from './server/gemini.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD =
+  process.env.NODE_ENV === 'production' ||
+  (process.env.NODE_ENV !== 'development' &&
+    fs.existsSync(path.resolve(__dirname, 'dist', 'index.html')));
 
 async function startServer() {
   const app = express();

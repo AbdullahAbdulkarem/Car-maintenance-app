@@ -1,16 +1,16 @@
 import {
-  AspectRatioOption,
-  ChatModelId,
+  type AspectRatioOption,
+  type ChatModelId,
   EXTERIOR_FINISHES,
-  ExteriorFinish,
-  ImageSizeOption,
+  type ExteriorFinish,
+  type ImageSizeOption,
   INTERIOR_FINISHES,
-  InteriorFinish,
+  type InteriorFinish,
   STUDIO_ENVIRONMENTS,
-  StudioEnvironment,
-  TtsVoiceName,
-  VehicleInteractiveState,
-} from './accentSpecs';
+  type StudioEnvironment,
+  type TtsVoiceName,
+  type VehicleInteractiveState,
+} from './accentSpecs.ts';
 
 export const ALLOWED_IMAGE_SIZES: readonly ImageSizeOption[] = ['1K', '2K', '4K'];
 export const ALLOWED_ASPECT_RATIOS: readonly AspectRatioOption[] = ['16:9', '4:3', '1:1'];

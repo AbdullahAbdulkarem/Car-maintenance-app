@@ -60,6 +60,10 @@ export function AndroidAppModal({
   }, [repoSlug]);
 
   useEffect(() => {
+    setRepoInput(repoSlug);
+  }, [repoSlug]);
+
+  useEffect(() => {
     if (!open || isNativeApk) return;
     let active = true;
     fetch('/api/apk-status', { cache: 'no-store' })

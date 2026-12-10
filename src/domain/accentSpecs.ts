@@ -1,4 +1,4 @@
-import { QualityMode } from './performanceProfile';
+import type { QualityMode } from './performanceProfile.ts';
 
 export interface ExteriorFinish {
   id: string;
