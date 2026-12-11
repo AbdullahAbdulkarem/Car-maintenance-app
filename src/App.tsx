@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AccentViewport } from './components/AccentViewport';
 import { ComponentInspectorCard } from './components/ComponentInspectorCard';
 import { ControlDock } from './components/ControlDock';
@@ -9,6 +9,15 @@ import {
   INITIAL_VEHICLE_STATE,
   VehicleInteractiveState,
 } from './domain/accentSpecs';
+import {
+  AutoRigCalibration,
+  AutoRigRole,
+  clampEngineBayOffset,
+  DEFAULT_AUTO_RIG_CALIBRATION,
+  DEFAULT_ENGINE_BAY_OFFSET,
+  EngineBayOffset,
+  normalizeYawDeg,
+} from './domain/autoRigLogic';
 import {
   BUNDLED_HYUNDAI_GLB_URL,
   BUNDLED_HYUNDAI_MODEL_NAME,
@@ -24,6 +33,12 @@ import { QualityMode, ResolvedQualityTier } from './domain/performanceProfile';
 import { MaintenanceGuideStep } from './domain/maintenanceGuides';
 import { getExteriorFinish, getInteriorFinish } from './domain/studioLogic';
 import { CustomGlbSource } from './three/customGlbLoader';
+import {
+  clearCustomGlbVault,
+  loadCustomGlbFromVault,
+  saveCustomGlbToVault,
+  updateVaultCalibration,
+} from './three/modelStorage';
 import { studioAudio } from './three/studioAudio';
 
 // Code-split secondary drawers & modals so initial mobile boot stays ultra-lean
@@ -93,12 +108,29 @@ export default function App() {
   const [exportingGlb, setExportingGlb] = useState(false);
   const updater = useAppUpdater();
 
-  // Default to the millimeter-accurate 2022 Hyundai Accent (Saudi Arabia / GCC) articulated 3D model;
-  // custom or legacy .GLB models remain loadable on demand via Model Manager.
-  const [customModelSource, setCustomModelSource] = useState<CustomGlbSource | null>(null);
+  // Launch directly into the studio-grade 2020 Hyundai Accent GCC .GLB (or the user's saved
+  // custom .GLB from IndexedDB if present) — never the blocky procedural exterior on startup.
+  const [customModelSource, setCustomModelSource] = useState<CustomGlbSource | null>(
+    DEFAULT_BUNDLED_SOURCE,
+  );
   const [customSummary, setCustomSummary] = useState<CustomModelSummary | null>(null);
-  const [customLoading, setCustomLoading] = useState(false);
+  const [customLoading, setCustomLoading] = useState(true);
   const [customError, setCustomError] = useState<string | null>(null);
+  const [savedVaultMeta, setSavedVaultMeta] = useState<{
+    fileName: string;
+    byteLength: number;
+  } | null>(null);
+  const [autoRigCalibration, setAutoRigCalibration] = useState<AutoRigCalibration>(
+    DEFAULT_AUTO_RIG_CALIBRATION,
+  );
+  const [meshRoleChangeReq, setMeshRoleChangeReq] = useState<{
+    meshKey: string;
+    role: AutoRigRole;
+    nonce: number;
+  } | null>(null);
+  const exportRiggedGlbRef = useRef<
+    (() => Promise<{ fileName: string; byteLength: number }>) | null
+  >(null);
   const [selectedCustomPart, setSelectedCustomPart] = useState<CustomPartInfo | null>(null);
   const [isolatedCustomMeshKey, setIsolatedCustomMeshKey] = useState<string | null>(null);
   const [isolatedBuiltInPartId, setIsolatedBuiltInPartId] = useState<InteractivePartId | null>(null);
@@ -116,8 +148,38 @@ export default function App() {
   const isBundledHyundaiActive =
     customModelSource !== null &&
     !(customModelSource instanceof File) &&
+    'isBundledCar' in customModelSource &&
     Boolean(customModelSource.isBundledCar);
-  const isExternalCustomModel = customSummary !== null && !isBundledHyundaiActive;
+  const isSavedVaultActive =
+    customModelSource !== null &&
+    !(customModelSource instanceof File) &&
+    'isSavedVault' in customModelSource &&
+    Boolean(customModelSource.isSavedVault);
+  const isNonVehicleCustomAsset =
+    customSummary !== null && !customSummary.autoRigReport.isVehicle;
+
+  // Restore the user's saved custom .GLB & Auto-Rig calibration from IndexedDB on boot
+  useEffect(() => {
+    let cancelled = false;
+    loadCustomGlbFromVault()
+      .then((saved) => {
+        if (cancelled || !saved) return;
+        setSavedVaultMeta({ fileName: saved.fileName, byteLength: saved.byteLength });
+        setAutoRigCalibration(saved.calibration);
+        setCustomLoading(true);
+        setCustomModelSource({
+          buffer: saved.glbBuffer,
+          fileName: saved.fileName,
+          isSavedVault: true,
+        });
+      })
+      .catch(() => {
+        // IndexedDB unavailable or empty — stay cleanly on bundled studio .GLB
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync procedural studio audio with mute & live 1.6L engine RPM
   useEffect(() => {
@@ -259,6 +321,17 @@ export default function App() {
     [activeCamera, selectCamera],
   );
 
+  const persistCalibrationIfVault = useCallback(
+    (next: AutoRigCalibration) => {
+      if (isSavedVaultActive) {
+        updateVaultCalibration(next).catch(() => {
+          // Ignore storage quota / private-browsing failures silently
+        });
+      }
+    },
+    [isSavedVaultActive],
+  );
+
   const handleSelectCustomFile = useCallback((file: File) => {
     setCustomLoading(true);
     setCustomError(null);
@@ -266,7 +339,28 @@ export default function App() {
     setSelectedCustomPart(null);
     setIsolatedCustomMeshKey(null);
     setHiddenCustomMeshKeys(new Set());
-    setCustomModelSource(file);
+    setAutoRigCalibration(DEFAULT_AUTO_RIG_CALIBRATION);
+
+    file
+      .arrayBuffer()
+      .then((buffer) => {
+        saveCustomGlbToVault(file.name, buffer, DEFAULT_AUTO_RIG_CALIBRATION)
+          .then(() => {
+            setSavedVaultMeta({ fileName: file.name, byteLength: buffer.byteLength });
+          })
+          .catch(() => {
+            // Even if IndexedDB storage fails (e.g. incognito quota), still load the model live
+          });
+        setCustomModelSource({
+          buffer,
+          fileName: file.name,
+          isSavedVault: true,
+        });
+      })
+      .catch(() => {
+        // Fallback to direct File object if arrayBuffer() fails
+        setCustomModelSource(file);
+      });
   }, []);
 
   const handleCustomModelLoaded = useCallback((summary: CustomModelSummary) => {
@@ -276,11 +370,100 @@ export default function App() {
     setVehicleState((prev) => ({ ...prev, starkExplode: 0, engineExplode: 0, bodyXray: 0 }));
   }, []);
 
+  const handleCustomModelSummaryUpdated = useCallback((summary: CustomModelSummary) => {
+    setCustomSummary(summary);
+  }, []);
+
   const handleCustomModelError = useCallback((msg: string) => {
     setCustomLoading(false);
     setCustomError(msg);
-    setCustomModelSource(null);
   }, []);
+
+  const handleClearSavedVault = useCallback(() => {
+    studioAudio.playDetentClick();
+    clearCustomGlbVault().catch(() => {});
+    setSavedVaultMeta(null);
+    setAutoRigCalibration(DEFAULT_AUTO_RIG_CALIBRATION);
+    setCustomLoading(true);
+    setCustomError(null);
+    setSelectedPartId(null);
+    setSelectedCustomPart(null);
+    setIsolatedCustomMeshKey(null);
+    setHiddenCustomMeshKeys(new Set());
+    setCustomModelSource(DEFAULT_BUNDLED_SOURCE);
+    setActiveCamera('hero-front');
+    setCameraTriggerNonce((n) => n + 1);
+  }, []);
+
+  const handleFlipYaw180 = useCallback(() => {
+    studioAudio.playDetentClick();
+    setAutoRigCalibration((prev) => {
+      const next: AutoRigCalibration = {
+        ...prev,
+        yawOffsetDeg: normalizeYawDeg(prev.yawOffsetDeg + 180),
+      };
+      persistCalibrationIfVault(next);
+      return next;
+    });
+  }, [persistCalibrationIfVault]);
+
+  const handleRotateYaw90 = useCallback(() => {
+    studioAudio.playDetentClick();
+    setAutoRigCalibration((prev) => {
+      const next: AutoRigCalibration = {
+        ...prev,
+        yawOffsetDeg: normalizeYawDeg(prev.yawOffsetDeg + 90),
+      };
+      persistCalibrationIfVault(next);
+      return next;
+    });
+  }, [persistCalibrationIfVault]);
+
+  const handleUpdateEngineBayOffset = useCallback(
+    (patch: Partial<EngineBayOffset>) => {
+      setAutoRigCalibration((prev) => {
+        const next: AutoRigCalibration = {
+          ...prev,
+          engineBayOffset: clampEngineBayOffset({ ...prev.engineBayOffset, ...patch }),
+        };
+        persistCalibrationIfVault(next);
+        return next;
+      });
+    },
+    [persistCalibrationIfVault],
+  );
+
+  const handleResetEngineBayOffset = useCallback(() => {
+    studioAudio.playDetentClick();
+    setAutoRigCalibration((prev) => {
+      const next: AutoRigCalibration = {
+        ...prev,
+        engineBayOffset: { ...DEFAULT_ENGINE_BAY_OFFSET },
+      };
+      persistCalibrationIfVault(next);
+      return next;
+    });
+  }, [persistCalibrationIfVault]);
+
+  const handleChangeMeshRole = useCallback(
+    (meshKey: string, role: AutoRigRole) => {
+      studioAudio.playDetentClick();
+      setAutoRigCalibration((prev) => {
+        const next: AutoRigCalibration = {
+          ...prev,
+          roleOverrides: { ...prev.roleOverrides, [meshKey]: role },
+        };
+        persistCalibrationIfVault(next);
+        return next;
+      });
+      setMeshRoleChangeReq((prev) => ({
+        meshKey,
+        role,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    },
+    [persistCalibrationIfVault],
+  );
 
   const handleUseBuiltInModel = useCallback(() => {
     studioAudio.playDetentClick();
@@ -303,6 +486,7 @@ export default function App() {
     setSelectedCustomPart(null);
     setIsolatedCustomMeshKey(null);
     setHiddenCustomMeshKeys(new Set());
+    setAutoRigCalibration(DEFAULT_AUTO_RIG_CALIBRATION);
     setCustomModelSource(DEFAULT_BUNDLED_SOURCE);
     setActiveCamera('hero-front');
     setCameraTriggerNonce((n) => n + 1);
@@ -422,11 +606,15 @@ export default function App() {
     studioAudio.playDetentClick();
     setExportingGlb(true);
     try {
-      const { exportAccent2022KsaGlb } = await import('./three/exportAccentGlb');
-      await exportAccent2022KsaGlb(
-        getExteriorFinish(vehicleState.paintId),
-        getInteriorFinish(vehicleState.interiorId),
-      );
+      if (exportRiggedGlbRef.current) {
+        await exportRiggedGlbRef.current();
+      } else {
+        const { exportAccent2020GccGlb } = await import('./three/exportAccentGlb');
+        await exportAccent2020GccGlb(
+          getExteriorFinish(vehicleState.paintId),
+          getInteriorFinish(vehicleState.interiorId),
+        );
+      }
     } finally {
       setExportingGlb(false);
     }
@@ -459,16 +647,16 @@ export default function App() {
       const autoLiveMotion = resolvedQuality !== 'fast';
       updateVehicleState({
         starkExplode: 1,
-        engineExplode: isExternalCustomModel ? 0 : 0.85,
-        bodyXray: isExternalCustomModel ? 0 : 0.82,
+        engineExplode: isNonVehicleCustomAsset ? 0 : 0.85,
+        bodyXray: isNonVehicleCustomAsset ? 0 : 0.82,
         hoodOpen: true,
         engineCoverRemoved: true,
         frontBumperOpen: true,
         rearBumperOpen: true,
-        engineRunning: isExternalCustomModel ? false : autoLiveMotion,
-        engineRpmTarget: !isExternalCustomModel && autoLiveMotion ? 1400 : 0,
+        engineRunning: isNonVehicleCustomAsset ? false : autoLiveMotion,
+        engineRpmTarget: !isNonVehicleCustomAsset && autoLiveMotion ? 1400 : 0,
       });
-      if (!isExternalCustomModel) selectCamera('stark-overview');
+      if (!isNonVehicleCustomAsset) selectCamera('stark-overview');
     }
   };
 
@@ -478,8 +666,8 @@ export default function App() {
       <header className="pt-safe fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[#07080a]/95">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-8 sm:px-6">
           <h1 className="shrink-0 whitespace-nowrap font-[family-name:var(--font-display)] text-sm font-semibold tracking-tight text-white sm:text-base">
-            <span className="sm:hidden">Accent 2022</span>
-            <span className="hidden sm:inline">2022 Hyundai Accent GCC</span>
+            <span className="sm:hidden">Accent 2020</span>
+            <span className="hidden sm:inline">2020 Hyundai Accent GCC</span>
           </h1>
 
           <nav
@@ -564,6 +752,9 @@ export default function App() {
           activeCameraPreset={activeCamera}
           cameraTriggerNonce={cameraTriggerNonce}
           customModelSource={customModelSource}
+          autoRigCalibration={autoRigCalibration}
+          meshRoleChangeReq={meshRoleChangeReq}
+          exportRiggedGlbRef={exportRiggedGlbRef}
           isolatedCustomMeshKey={isolatedCustomMeshKey}
           hiddenCustomMeshKeys={hiddenCustomMeshKeys}
           focusCustomMeshReq={focusCustomMeshReq}
@@ -579,6 +770,7 @@ export default function App() {
           }}
           onResolvedQualityChange={setResolvedQuality}
           onCustomModelLoaded={handleCustomModelLoaded}
+          onCustomModelSummaryUpdated={handleCustomModelSummaryUpdated}
           onCustomModelError={handleCustomModelError}
           onDropGlbFile={(file) => {
             handleSelectCustomFile(file);
@@ -622,7 +814,7 @@ export default function App() {
       <ControlDock
         state={vehicleState}
         resolvedQuality={resolvedQuality}
-        customSummary={isExternalCustomModel ? customSummary : null}
+        customSummary={customSummary}
         isBundledHyundai={isBundledHyundaiActive}
         activeCamera={activeCamera}
         selectedPartId={selectedPartId}
@@ -636,6 +828,7 @@ export default function App() {
           if (mode === 'glb') handleUseBundledHyundaiModel();
           else handleUseBuiltInModel();
         }}
+        onOpenImportDrawer={() => handleSelectDrawer('import')}
         onOpenSettings={() => {
           studioAudio.playDetentClick();
           setSettingsOpen(true);
@@ -660,12 +853,20 @@ export default function App() {
             onClose={() => handleSelectDrawer('none')}
             customSummary={customSummary}
             isBundledHyundai={isBundledHyundaiActive}
+            savedVaultMeta={savedVaultMeta}
+            autoRigCalibration={autoRigCalibration}
             loading={customLoading}
             error={customError}
             selectedCustomMeshKey={selectedCustomPart?.meshKey ?? null}
             isolatedCustomMeshKey={isolatedCustomMeshKey}
             hiddenMeshKeys={hiddenCustomMeshKeys}
             onSelectFile={handleSelectCustomFile}
+            onClearSavedVault={handleClearSavedVault}
+            onFlipYaw180={handleFlipYaw180}
+            onRotateYaw90={handleRotateYaw90}
+            onUpdateEngineBayOffset={handleUpdateEngineBayOffset}
+            onResetEngineBayOffset={handleResetEngineBayOffset}
+            onChangeMeshRole={handleChangeMeshRole}
             onUseBuiltInModel={handleUseBuiltInModel}
             onUseBundledHyundai={handleUseBundledHyundaiModel}
             onExportGlb={handleExportGlb}

@@ -160,7 +160,7 @@ export function SettingsModal({
             </button>
           </div>
 
-          {/* 3. Custom 3D Model Manager */}
+          {/* 3. Auto-Rig Studio & Custom .GLB */}
           <button
             type="button"
             onClick={() => {
@@ -172,16 +172,16 @@ export function SettingsModal({
             <div className="flex items-center gap-3">
               <Upload className="h-4 w-4 text-neutral-400" aria-hidden="true" />
               <div>
-                <div className="text-sm font-medium text-white">3D Models &amp; Import .GLB</div>
+                <div className="text-sm font-medium text-white">Auto-Rig Studio (.GLB)</div>
                 <div className="text-xs text-neutral-400">
-                  Switch vehicle rig or inspect custom .glb / .gltf files
+                  Upload your 2020 Accent GCC .GLB, calibrate panels &amp; align 16V engine bay
                 </div>
               </div>
             </div>
             <span className="text-xs font-medium text-neutral-400">Open</span>
           </button>
 
-          {/* 3b. Export Portable 2022 Accent KSA .GLB */}
+          {/* 3b. Export Rigged 2020 Accent GCC .GLB */}
           <button
             type="button"
             disabled={exportingGlb}
@@ -192,15 +192,17 @@ export function SettingsModal({
               <Download className="h-4 w-4 text-sky-400" aria-hidden="true" />
               <div>
                 <div className="text-sm font-medium text-white">
-                  {exportingGlb ? 'Exporting 2022 Accent (.GLB)...' : 'Export 2022 Accent GCC (.GLB)'}
+                  {exportingGlb
+                    ? 'Exporting Rigged .GLB…'
+                    : 'Export Rigged 2020 Accent (.GLB)'}
                 </div>
                 <div className="text-xs text-neutral-400">
-                  Download standalone binary .GLB for your Saudi Arabia app
+                  Download standalone binary .GLB with active paint, rig &amp; 16V engine bay
                 </div>
               </div>
             </div>
             <span className="text-xs font-medium text-sky-400">
-              {exportingGlb ? '...' : 'Save'}
+              {exportingGlb ? '…' : 'Save'}
             </span>
           </button>
 

@@ -1,7 +1,8 @@
+import { AutoRigReport, AutoRigRole } from './autoRigLogic';
 import { InteractivePartId } from './interactiveComponents';
 
 export const BUNDLED_HYUNDAI_GLB_URL = './models/hyundai-accent-studio.glb';
-export const BUNDLED_HYUNDAI_MODEL_NAME = 'Hyundai Accent / Aura 3D (.GLB)';
+export const BUNDLED_HYUNDAI_MODEL_NAME = '2020 Hyundai Accent GCC (.GLB)';
 
 export interface Vec3Tuple {
   x: number;
@@ -14,6 +15,8 @@ export interface CustomPartInfo {
   displayName: string;
   rawName: string;
   matchedAccentPartId: InteractivePartId | null;
+  rigRole: AutoRigRole;
+  autoDetectedRole: AutoRigRole;
   triangleCount: number;
   materialName: string;
   dimensionsMm: { x: number; y: number; z: number };
@@ -27,6 +30,7 @@ export interface CustomModelSummary {
   matchedPartsCount: number;
   scaleFactor: number;
   parts: CustomPartInfo[];
+  autoRigReport: AutoRigReport;
 }
 
 const PART_MATCH_RULES: Array<{ pattern: RegExp; partId: InteractivePartId }> = [

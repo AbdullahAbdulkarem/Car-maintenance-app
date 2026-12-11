@@ -7,6 +7,7 @@ import {
   MapPin,
   ScanEye,
   Settings,
+  Upload,
   Wrench,
 } from 'lucide-react';
 import {
@@ -42,6 +43,7 @@ interface ControlDockProps {
   onSelectCamera: (preset: CameraPresetId) => void;
   onInspectPart: (partId: InteractivePartId, actuate?: boolean) => void;
   onSwitchChassisMode: (mode: 'glb' | 'articulated') => void;
+  onOpenImportDrawer?: () => void;
   onOpenSettings: () => void;
   hasAppUpdateReady?: boolean;
 }
@@ -72,6 +74,7 @@ export function ControlDock({
   onSelectCamera,
   onInspectPart,
   onSwitchChassisMode,
+  onOpenImportDrawer,
   onOpenSettings,
   hasAppUpdateReady = false,
 }: ControlDockProps) {
@@ -83,20 +86,28 @@ export function ControlDock({
   const isCarExploded = state.starkExplode > 0.5;
   const isEngineExploded = state.engineExplode > 0.5;
   const isXrayActive = state.bodyXray > 0.12;
+  const isNonVehicleAsset = customSummary !== null && !customSummary.autoRigReport.isVehicle;
+  const hasArticulatedHood =
+    customSummary === null || customSummary.autoRigReport.hasArticulatedHood;
+  const isCustomGlbActive = customSummary !== null && !isBundledHyundai;
 
   const handleTabSelect = (tabId: DockTab) => {
     setActiveTab(tabId);
-    if (!customSummary) {
+    if (!isNonVehicleAsset) {
       if (tabId === 'engine') {
         onUpdateState({
           hoodOpen: true,
-          bodyXray: state.bodyXray < 0.75 ? 0.85 : state.bodyXray,
+          ...(!hasArticulatedHood && state.bodyXray < 0.75 ? { bodyXray: 0.85 } : {}),
         });
         onSelectCamera('engine-bay');
       } else if (tabId === 'cabin') {
         onUpdateState({
           doorsOpen: true,
-          bodyXray: state.bodyXray < 0.65 ? 0.72 : state.bodyXray,
+          ...(customSummary !== null &&
+          customSummary.autoRigReport.detectedDoorCount === 0 &&
+          state.bodyXray < 0.65
+            ? { bodyXray: 0.72 }
+            : {}),
         });
         onSelectCamera('cabin-interior');
       }
@@ -197,7 +208,7 @@ export function ControlDock({
             <span className="whitespace-nowrap">Controls</span>
           </button>
 
-          {!customSummary && (
+          {!isNonVehicleAsset && (
             <>
               <span className="h-4 w-px bg-white/10" aria-hidden="true" />
               <button
@@ -213,6 +224,21 @@ export function ControlDock({
               >
                 <ScanEye className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="whitespace-nowrap">X-Ray</span>
+              </button>
+            </>
+          )}
+
+          {onOpenImportDrawer && (
+            <>
+              <span className="h-4 w-px bg-white/10" aria-hidden="true" />
+              <button
+                type="button"
+                data-testid="quick-upload-glb-btn"
+                onClick={onOpenImportDrawer}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-white/70"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="whitespace-nowrap">.GLB</span>
               </button>
             </>
           )}
@@ -346,12 +372,12 @@ export function ControlDock({
               {/* Precision Sliders Row: Body X-Ray + Explode View + Live 3D Section Cut */}
               <div
                 className={
-                  customSummary
+                  isNonVehicleAsset
                     ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5'
                     : 'grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-4'
                 }
               >
-                {!customSummary && (
+                {!isNonVehicleAsset && (
                   <div className="flex items-center gap-2.5">
                     <label
                       htmlFor="body-xray-slider"
@@ -401,7 +427,7 @@ export function ControlDock({
                       const v = Number(e.target.value) / 100;
                       onUpdateState({
                         starkExplode: v,
-                        ...(v > 0.1 && !customSummary ? { hoodOpen: true } : {}),
+                        ...(v > 0.1 && !isNonVehicleAsset ? { hoodOpen: true } : {}),
                       });
                     }}
                     className="studio-slider min-w-0 flex-1"
@@ -451,8 +477,25 @@ export function ControlDock({
 
               {/* Action Switches Row */}
               <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
-                {/* 1-Tap Switch between Showroom GLB Shell & Full Articulated 2020 Hyundai Accent SE */}
-                {!customSummary && (
+                {/* 1-Tap Auto-Rig .GLB Upload / Studio Manager */}
+                {onOpenImportDrawer && (
+                  <button
+                    type="button"
+                    data-testid="dock-open-autorig-btn"
+                    onClick={onOpenImportDrawer}
+                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      isCustomGlbActive
+                        ? 'border-sky-400/40 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25'
+                        : 'border-white/14 bg-white/[0.04] text-neutral-200 hover:border-white/30 hover:text-white'
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isCustomGlbActive ? 'My .GLB Rig' : 'Upload .GLB'}</span>
+                  </button>
+                )}
+
+                {/* 1-Tap Switch between Studio .GLB Shell & CAD Cutaway Rig */}
+                {!isCustomGlbActive && (
                   <div
                     className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg border border-white/12 bg-white/[0.03] p-0.5"
                     role="group"
@@ -469,7 +512,7 @@ export function ControlDock({
                           : 'text-neutral-400 hover:text-white'
                       }`}
                     >
-                      Showroom Shell
+                      Studio .GLB
                     </button>
                     <button
                       type="button"
@@ -482,12 +525,12 @@ export function ControlDock({
                           : 'text-neutral-400 hover:text-white'
                       }`}
                     >
-                      Articulated 2020 SE
+                      CAD Cutaway
                     </button>
                   </div>
                 )}
 
-                {!customSummary && (
+                {!isNonVehicleAsset && (
                   <button
                     type="button"
                     data-testid="explode-engine-btn"
@@ -519,7 +562,7 @@ export function ControlDock({
                   <span>Wireframe</span>
                 </button>
 
-                {!customSummary && (
+                {!isNonVehicleAsset && (
                   <>
                     <button
                       type="button"
@@ -674,7 +717,7 @@ export function ControlDock({
               </div>
 
               {/* OEM Part Cost Direct Inspect Strip */}
-              {!customSummary && (
+              {!isNonVehicleAsset && (
                 <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-2">
                   <span className="shrink-0 text-[11px] font-medium text-neutral-500">
                     OEM Parts:

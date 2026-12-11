@@ -1,4 +1,4 @@
-import { DragEvent, useEffect, useRef, useState } from 'react';
+import { DragEvent, MutableRefObject, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -11,6 +11,12 @@ import {
   CameraPresetId,
   VehicleInteractiveState,
 } from '../domain/accentSpecs';
+import {
+  AutoRigCalibration,
+  AutoRigRole,
+  DEFAULT_AUTO_RIG_CALIBRATION,
+  YawOffsetDeg,
+} from '../domain/autoRigLogic';
 import { CustomModelSummary, CustomPartInfo } from '../domain/customModelLogic';
 import {
   INTERACTIVE_PARTS_CATALOG,
@@ -39,6 +45,11 @@ interface AccentViewportProps {
   activeCameraPreset: CameraPresetId;
   cameraTriggerNonce: number;
   customModelSource: CustomGlbSource | null;
+  autoRigCalibration?: AutoRigCalibration;
+  meshRoleChangeReq?: { meshKey: string; role: AutoRigRole; nonce: number } | null;
+  exportRiggedGlbRef?: MutableRefObject<
+    (() => Promise<{ fileName: string; byteLength: number }>) | null
+  >;
   isolatedCustomMeshKey: string | null;
   hiddenCustomMeshKeys: Set<string>;
   focusCustomMeshReq: { meshKey: string; nonce: number } | null;
@@ -51,6 +62,7 @@ interface AccentViewportProps {
   onClearSelectedPart: () => void;
   onResolvedQualityChange?: (tier: ResolvedQualityTier) => void;
   onCustomModelLoaded?: (summary: CustomModelSummary) => void;
+  onCustomModelSummaryUpdated?: (summary: CustomModelSummary) => void;
   onCustomModelError?: (message: string) => void;
   onDropGlbFile?: (file: File) => void;
 }
@@ -116,6 +128,9 @@ export function AccentViewport({
   activeCameraPreset,
   cameraTriggerNonce,
   customModelSource,
+  autoRigCalibration = DEFAULT_AUTO_RIG_CALIBRATION,
+  meshRoleChangeReq = null,
+  exportRiggedGlbRef,
   isolatedCustomMeshKey,
   hiddenCustomMeshKeys,
   focusCustomMeshReq,
@@ -128,6 +143,7 @@ export function AccentViewport({
   onClearSelectedPart,
   onResolvedQualityChange,
   onCustomModelLoaded,
+  onCustomModelSummaryUpdated,
   onCustomModelError,
   onDropGlbFile,
 }: AccentViewportProps) {
@@ -140,6 +156,8 @@ export function AccentViewport({
   const pinPartIdsRef = useRef<Array<InteractivePartId | null>>(Array(MAX_CALLOUT_PINS).fill(null));
 
   const stateRef = useRef<VehicleInteractiveState>(vehicleState);
+  const calibrationRef = useRef<AutoRigCalibration>(autoRigCalibration);
+  const prevYawRef = useRef<YawOffsetDeg>(autoRigCalibration.yawOffsetDeg);
   const selectedPartIdRef = useRef<InteractivePartId | null>(selectedPartId);
   const selectedCustomMeshKeyRef = useRef<string | null>(selectedCustomMeshKey);
   const isolatedBuiltInPartIdRef = useRef<InteractivePartId | null>(isolatedBuiltInPartId);
@@ -148,6 +166,7 @@ export function AccentViewport({
   const onClearSelectedPartRef = useRef(onClearSelectedPart);
   const onResolvedQualityChangeRef = useRef(onResolvedQualityChange);
   const onCustomModelLoadedRef = useRef(onCustomModelLoaded);
+  const onCustomModelSummaryUpdatedRef = useRef(onCustomModelSummaryUpdated);
   const onCustomModelErrorRef = useRef(onCustomModelError);
 
   const requestRenderRef = useRef<() => void>(() => {});
@@ -157,6 +176,8 @@ export function AccentViewport({
   const applyHologramRef = useRef<(enabled: boolean) => void>(() => {});
   const startCameraTransitionRef = useRef<(presetId: CameraPresetId) => void>(() => {});
   const loadCustomSourceRef = useRef<(source: CustomGlbSource | null) => void>(() => {});
+  const syncYawOffsetRef = useRef<(deg: YawOffsetDeg) => void>(() => {});
+  const syncMeshRoleRef = useRef<(meshKey: string, role: AutoRigRole) => void>(() => {});
   const syncCustomVisibilityRef = useRef<
     (isolatedKey: string | null, hiddenKeys: Set<string>) => void
   >(() => {});
@@ -189,6 +210,7 @@ export function AccentViewport({
     onClearSelectedPartRef.current = onClearSelectedPart;
     onResolvedQualityChangeRef.current = onResolvedQualityChange;
     onCustomModelLoadedRef.current = onCustomModelLoaded;
+    onCustomModelSummaryUpdatedRef.current = onCustomModelSummaryUpdated;
     onCustomModelErrorRef.current = onCustomModelError;
   }, [
     onInteractPart,
@@ -196,6 +218,7 @@ export function AccentViewport({
     onClearSelectedPart,
     onResolvedQualityChange,
     onCustomModelLoaded,
+    onCustomModelSummaryUpdated,
     onCustomModelError,
   ]);
 
@@ -260,6 +283,22 @@ export function AccentViewport({
   useEffect(() => {
     loadCustomSourceRef.current(customModelSource);
   }, [customModelSource]);
+
+  useEffect(() => {
+    calibrationRef.current = autoRigCalibration;
+    if (prevYawRef.current !== autoRigCalibration.yawOffsetDeg) {
+      prevYawRef.current = autoRigCalibration.yawOffsetDeg;
+      syncYawOffsetRef.current(autoRigCalibration.yawOffsetDeg);
+    } else {
+      requestRenderRef.current();
+    }
+  }, [autoRigCalibration]);
+
+  useEffect(() => {
+    if (meshRoleChangeReq) {
+      syncMeshRoleRef.current(meshRoleChangeReq.meshKey, meshRoleChangeReq.role);
+    }
+  }, [meshRoleChangeReq]);
 
   useEffect(() => {
     syncCustomVisibilityRef.current(isolatedCustomMeshKey, hiddenCustomMeshKeys);
@@ -727,7 +766,7 @@ export function AccentViewport({
         return;
       }
 
-      loadCustomGlbModel(source, textures)
+      loadCustomGlbModel(source, textures, calibrationRef.current)
         .then((loaded) => {
           if (disposed || seq !== loadSeq) {
             loaded.dispose();
@@ -743,14 +782,9 @@ export function AccentViewport({
           if (carModel) {
             carModel.root.visible = false;
           }
-          contactShadowPlane.visible = loaded.isBundledCar;
+          contactShadowPlane.visible = loaded.isVehicle;
           scene.add(loaded.root);
-          loaded.update(
-            stateRef.current.starkExplode,
-            stateRef.current.hologramMode,
-            stateRef.current.bodyXray,
-            1,
-          );
+          loaded.update(stateRef.current, stateRef.current.bodyXray, 1);
           onCustomModelLoadedRef.current?.(loaded.summary);
 
           if (!loaded.isBundledCar) {
@@ -770,6 +804,69 @@ export function AccentViewport({
           onCustomModelErrorRef.current?.(msg);
         });
     };
+
+    syncYawOffsetRef.current = (deg: YawOffsetDeg) => {
+      if (!customModel) return;
+      const updated = customModel.setYawOffsetDeg(deg);
+      onCustomModelSummaryUpdatedRef.current?.(updated);
+      requestRender();
+    };
+
+    syncMeshRoleRef.current = (meshKey: string, role: AutoRigRole) => {
+      if (!customModel) return;
+      const updated = customModel.setMeshRole(meshKey, role);
+      onCustomModelSummaryUpdatedRef.current?.(updated);
+      requestRender();
+    };
+
+    if (exportRiggedGlbRef) {
+      exportRiggedGlbRef.current = async () => {
+        const { exportRiggedSceneToGlb } = await import('../three/exportAccentGlb');
+        const paint = getExteriorFinish(stateRef.current.paintId);
+        const sources: THREE.Object3D[] = [];
+        if (customModel) {
+          sources.push(customModel.root);
+          const baseName = customModel.summary.fileName
+            .replace(/\.(glb|gltf)$/i, '')
+            .replace(/[^a-z0-9-_]+/gi, '-')
+            .replace(/^-+|-+$/g, '')
+            .toLowerCase();
+          if (customModel.isVehicle) {
+            const rig = ensureCarModel();
+            const wasVisible = rig.root.visible;
+            const prevPos = rig.root.position.clone();
+            const prevScale = rig.root.scale.clone();
+            rig.setEngineOnlyMode(true);
+            const off = calibrationRef.current.engineBayOffset;
+            rig.root.position.set(off.x, off.y, off.z);
+            rig.root.scale.setScalar(off.scale);
+            rig.root.visible = true;
+            sources.push(rig.root);
+            try {
+              return await exportRiggedSceneToGlb(
+                sources,
+                `${baseName || 'hyundai-accent-2020-gcc'}-rigged-${paint.id}.glb`,
+              );
+            } finally {
+              rig.root.position.copy(prevPos);
+              rig.root.scale.copy(prevScale);
+              rig.root.visible = wasVisible;
+            }
+          }
+          return await exportRiggedSceneToGlb(
+            sources,
+            `${baseName || 'hyundai-accent-2020-gcc'}-rigged-${paint.id}.glb`,
+          );
+        }
+        const rig = ensureCarModel();
+        rig.setEngineOnlyMode(false);
+        rig.root.position.set(0, 0, 0);
+        rig.root.scale.setScalar(1);
+        rig.root.visible = true;
+        sources.push(rig.root);
+        return await exportRiggedSceneToGlb(sources, `hyundai-accent-2020-gcc-${paint.id}.glb`);
+      };
+    }
 
     syncCustomVisibilityRef.current = (isolatedKey: string | null, hiddenKeys: Set<string>) => {
       if (!customModel) return;
@@ -940,7 +1037,7 @@ export function AccentViewport({
 
       if (customModel) {
         const engineOverlayActive =
-          customModel.isBundledCar &&
+          customModel.isVehicle &&
           carModel !== null &&
           carModel.root.visible &&
           (stateRef.current.bodyXray > 0.08 ||
@@ -1111,8 +1208,8 @@ export function AccentViewport({
     }> = [];
 
     const updateCalloutPinsDom = () => {
-      const bundledEnginePins =
-        Boolean(customModel?.isBundledCar) &&
+      const vehicleEnginePins =
+        Boolean(customModel?.isVehicle) &&
         (stateRef.current.bodyXray > 0.15 ||
           stateRef.current.engineExplode > 0.08 ||
           stateRef.current.hoodOpen ||
@@ -1120,7 +1217,7 @@ export function AccentViewport({
       const showPins =
         stateRef.current.showCalloutPins &&
         carModel !== null &&
-        (!customModel || bundledEnginePins);
+        (!customModel || vehicleEnginePins);
       const anchors = showPins && carModel ? carModel.getCalloutAnchors(stateRef.current) : [];
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -1378,14 +1475,16 @@ export function AccentViewport({
         }
 
         if (customModel) {
+          const hasArticulatedHood = customModel.summary.autoRigReport.hasArticulatedHood;
           const autoEngineXray =
-            (stateRef.current.engineExplode > 0.02 || stateRef.current.hoodOpen) &&
+            (stateRef.current.engineExplode > 0.02 ||
+              (stateRef.current.hoodOpen && !hasArticulatedHood)) &&
             stateRef.current.starkExplode < 0.2
-              ? 0.92
+              ? 0.9
               : 0;
           const effectiveXray = Math.max(stateRef.current.bodyXray, autoEngineXray);
           const showInternalsInside =
-            customModel.isBundledCar &&
+            customModel.isVehicle &&
             (effectiveXray > 0.04 ||
               stateRef.current.engineExplode > 0.02 ||
               stateRef.current.hoodOpen ||
@@ -1400,17 +1499,15 @@ export function AccentViewport({
           );
           customModel.setSelectedPart(selectedCustomMeshKeyRef.current, elapsed);
 
-          const customMoving = customModel.update(
-            stateRef.current.starkExplode,
-            stateRef.current.hologramMode,
-            effectiveXray,
-            dt,
-          );
+          const customMoving = customModel.update(stateRef.current, effectiveXray, dt);
           if (customMoving) needsMoreFrames = true;
 
           if (showInternalsInside) {
             const rig = ensureCarModel();
             rig.setEngineOnlyMode(true);
+            const off = calibrationRef.current.engineBayOffset;
+            rig.root.position.set(off.x, off.y, off.z);
+            rig.root.scale.setScalar(off.scale);
             rig.root.visible = true;
             // Let engine bay remain unsliced when slicing exterior Z so internals reveal dramatically!
             const engPlanes = stateRef.current.sectionAxis === 'y' ? activeClipPlanes : [];
@@ -1436,6 +1533,8 @@ export function AccentViewport({
         } else {
           const rig = ensureCarModel();
           rig.setEngineOnlyMode(false);
+          rig.root.position.set(0, 0, 0);
+          rig.root.scale.setScalar(1);
           rig.root.visible = true;
           rig.setClippingPlanes(activeClipPlanes);
           rig.setSelectedPart(selectedPartIdRef.current, elapsed);
@@ -1563,6 +1662,9 @@ export function AccentViewport({
       canvas.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
+      if (exportRiggedGlbRef) {
+        exportRiggedGlbRef.current = null;
+      }
       if (customModel) {
         customModel.dispose();
       }
