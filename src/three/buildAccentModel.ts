@@ -27,10 +27,14 @@ import {
   createGccTrunkDeckGeometry,
   createGccTrunkRearFaceGeometry,
   createGccWheelArchReturnLip,
+  evalFrontSurfacePoint,
   evalGccFlank,
+  evalGccFlankAtTrueY,
   evalGccHeadlampPt,
+  evalHoodDeckPoint,
   evalRearFasciaSculpted,
   evalRearZAtXY,
+  evalTrunkDeckPoint,
   GCC_ACCENT_DIMS,
   makeGridGeo,
 } from './accent2020GccGeometry';
@@ -122,15 +126,15 @@ export function buildAccent2020Model(
     new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(initialPaint.hex),
       metalness: initialPaint.metalness,
-      roughness: Math.max(0.11, initialPaint.roughness * 0.78),
+      roughness: Math.max(0.08, initialPaint.roughness * 0.65),
       clearcoat: 1.0,
-      clearcoatRoughness: Math.max(0.02, initialPaint.clearcoatRoughness * 0.45),
+      clearcoatRoughness: Math.max(0.018, initialPaint.clearcoatRoughness * 0.36),
       normalMap: textures.paintFlakeNormal,
       normalScale: new THREE.Vector2(
         0.012 + initialPaint.flakeIntensity * 0.032,
         0.012 + initialPaint.flakeIntensity * 0.032,
       ),
-      envMapIntensity: 2.15,
+      envMapIntensity: 2.38,
       side: THREE.DoubleSide,
     }),
   );
@@ -181,10 +185,20 @@ export function buildAccent2020Model(
 
   const darkChromeMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x3b434f,
-      metalness: 0.94,
-      roughness: 0.16,
-      envMapIntensity: 1.85,
+      color: 0x2a313c,
+      metalness: 0.92,
+      roughness: 0.18,
+      envMapIntensity: 2.0,
+    }),
+  );
+
+  const grilleMeshMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.grilleMesh,
+      roughness: 0.72,
+      metalness: 0.25,
+      side: THREE.DoubleSide,
     }),
   );
 
@@ -241,28 +255,38 @@ export function buildAccent2020Model(
 
   const tireMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x15181d,
+      color: 0x0b0d11,
+      roughness: 0.88,
+      metalness: 0.03,
+      bumpMap: textures.tireBump,
+      bumpScale: 0.016,
+    }),
+  );
+
+  const tireSidewallMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x161920,
+      map: textures.tireSidewall,
       roughness: 0.86,
       metalness: 0.04,
-      bumpMap: textures.tireBump,
-      bumpScale: 0.014,
+      side: THREE.DoubleSide,
     }),
   );
 
   const useTransmission = initialProfile.transmission && !isSoftwareGl;
   const glassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x182328,
-      metalness: 0.12,
-      roughness: 0.04,
-      transmission: useTransmission ? 0.72 : 0,
-      ior: 1.52,
+      color: 0x020408,
+      metalness: 0.04,
+      roughness: 0.055,
+      transmission: useTransmission ? 0.14 : 0,
+      ior: 1.5,
       thickness: 0.02,
       transparent: true,
-      opacity: useTransmission ? 0.9 : 0.5,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      envMapIntensity: 1.8,
+      opacity: useTransmission ? 0.96 : 0.94,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.07,
+      envMapIntensity: 0.32,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
@@ -272,13 +296,13 @@ export function buildAccent2020Model(
     new THREE.MeshPhysicalMaterial({
       color: 0xeaf3ff,
       metalness: 0.08,
-      roughness: 0.03,
+      roughness: 0.025,
       transmission: useTransmission ? 0.88 : 0,
       ior: 1.5,
       transparent: true,
       opacity: useTransmission ? 0.86 : 0.18,
       clearcoat: 1.0,
-      envMapIntensity: 1.9,
+      envMapIntensity: 2.1,
       depthWrite: false,
     }),
   );
@@ -304,23 +328,23 @@ export function buildAccent2020Model(
 
   const amberTurnMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xd97706,
-      emissive: new THREE.Color(0xff8c00),
-      emissiveIntensity: 0.18,
-      roughness: 0.22,
+      color: 0x9a4a04,
+      emissive: new THREE.Color(0xd96b00),
+      emissiveIntensity: 0.1,
+      roughness: 0.18,
     }),
   );
 
   const tailRedLensMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x6b070e,
-      emissive: new THREE.Color(0x9e0b14),
-      emissiveIntensity: 0.62,
-      roughness: 0.08,
+      color: 0x4f0309,
+      emissive: new THREE.Color(0x8c0812),
+      emissiveIntensity: 0.52,
+      roughness: 0.05,
       metalness: 0.14,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.85,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 2.2,
     }),
   );
 
@@ -328,8 +352,8 @@ export function buildAccent2020Model(
     new THREE.MeshStandardMaterial({
       color: 0xff3b46,
       emissive: new THREE.Color(0xff1e2a),
-      emissiveIntensity: 2.35,
-      roughness: 0.1,
+      emissiveIntensity: 2.45,
+      roughness: 0.08,
     }),
   );
 
@@ -562,7 +586,7 @@ export function buildAccent2020Model(
       );
       root.add(archReturnLip);
 
-      // Explicit world-coordinate light-tight arch liner spanning full top, front & rear of wheel well
+      // Explicit world-coordinate light-tight arch liner STRICTLY clamped inside fender width (ZERO clipping!)
       const rLiner = GCC_ACCENT_DIMS.archCutoutR - 0.002;
       const archSeg = Math.max(24, Math.round(48 * meshDensity));
       const linerGeo = trackGeo(
@@ -570,10 +594,16 @@ export function buildAccent2020Model(
           archSeg,
           6,
           (ia, ix) => {
-            const angle = THREE.MathUtils.lerp(-0.22, Math.PI + 0.22, ia / archSeg);
-            const z = az - Math.cos(angle) * rLiner;
+            const angle = THREE.MathUtils.lerp(-0.18, Math.PI + 0.18, ia / archSeg);
+            const z = THREE.MathUtils.clamp(
+              az - Math.cos(angle) * rLiner,
+              GCC_ACCENT_DIMS.zRear + 0.04,
+              GCC_ACCENT_DIMS.zFront - 0.04,
+            );
             const y = Math.max(0.185, GCC_ACCENT_DIMS.archCenterY + Math.sin(angle) * rLiner);
-            const x = side * THREE.MathUtils.lerp(0.47, 0.835, ix / 6);
+            const [fx] = evalGccFlankAtTrueY(z, y, side, false);
+            const outerX = Math.max(0.54, Math.abs(fx) - 0.026);
+            const x = side * THREE.MathUtils.lerp(0.47, outerX, ix / 6);
             return [x, y, z];
           },
           side < 0,
@@ -584,7 +614,7 @@ export function buildAccent2020Model(
 
       // Solid inner wheelhouse bulkhead sealing the entire arch radius so zero light leaks behind tires
       const wheelhouseBack = new THREE.Mesh(
-        trackGeo(new THREE.CircleGeometry(GCC_ACCENT_DIMS.archCutoutR + 0.02, 36)),
+        trackGeo(new THREE.CircleGeometry(GCC_ACCENT_DIMS.archCutoutR + 0.016, 36)),
         deepBlackMat,
       );
       wheelhouseBack.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -592,44 +622,131 @@ export function buildAccent2020Model(
       root.add(wheelhouseBack);
     }
 
-    // Crisp OEM panel shutlines (rear door cut + fuel filler door on left side)
-    const addShutline = (pts3: Array<[number, number, number]>, r = 0.0026) => {
+    // Crisp, authentic OEM multi-panel 3D recessed dark automotive shutlines!
+    const addShutline = (pts3: Array<[number, number, number]>, r = 0.0032) => {
       const curve = new THREE.CatmullRomCurve3(pts3.map((p) => new THREE.Vector3(...p)));
       root.add(
         new THREE.Mesh(
-          trackGeo(new THREE.TubeGeometry(curve, Math.max(8, pts3.length * 3), r, 4, false)),
+          trackGeo(new THREE.TubeGeometry(curve, Math.max(12, pts3.length * 4), r, 6, false)),
           deepBlackMat,
         ),
       );
     };
 
-    const rearDoorSeam: Array<[number, number, number]> = [];
-    for (let k = 0; k <= 12; k++) {
-      const v = k / 12;
-      const dz = THREE.MathUtils.lerp(-0.88, -1.16, Math.pow(v, 0.75));
-      const [px, py, pz] = evalGccFlank(dz, v, side);
-      rearDoorSeam.push([px + side * 0.0015, py, pz]);
+    // 1) Hood-to-fender longitudinal shutline (cowl to headlamp nose)
+    const hoodSideSeam: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 16; k++) {
+      const z = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.hoodHingeZ, GCC_ACCENT_DIMS.zFront, k / 16);
+      const [hx, hy, hz] = evalHoodDeckPoint(z, side * GCC_ACCENT_DIMS.hoodSeamNx);
+      hoodSideSeam.push([hx, hy + 0.0014, hz]);
     }
-    addShutline(rearDoorSeam);
+    addShutline(hoodSideSeam, 0.0030);
+
+    // 2) Front bumper-to-fender cutline (outer headlamp tip cleanly into front wheel-arch edge!)
+    const frontBumperCut: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      const bz = THREE.MathUtils.lerp(1.64, 1.654, t);
+      const by = THREE.MathUtils.lerp(0.72, 0.49, t);
+      const [px, py, pz] = evalGccFlankAtTrueY(bz, by, side, false);
+      frontBumperCut.push([px + side * 0.0018, py, pz]);
+    }
+    addShutline(frontBumperCut, 0.0030);
+
+    // 3) Front door leading vertical shutline (doorFrontZ = 0.78)
+    const frontDoorLead: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 14; k++) {
+      const v = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorBottomV, 1.0, k / 14);
+      const [px, py, pz] = evalGccFlank(GCC_ACCENT_DIMS.doorFrontZ, v, side, false);
+      frontDoorLead.push([px + side * 0.0018, py, pz]);
+    }
+    addShutline(frontDoorLead, 0.0032);
+
+    // 4) Center B-pillar vertical door split (doorRearZ = -0.10)
+    const bPillarSplit: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 14; k++) {
+      const v = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorBottomV, 1.0, k / 14);
+      const [px, py, pz] = evalGccFlank(GCC_ACCENT_DIMS.doorRearZ, v, side, false);
+      bPillarSplit.push([px + side * 0.0018, py, pz]);
+    }
+    addShutline(bPillarSplit, 0.0034);
+
+    // 5) Crisp horizontal lower door-to-rocker sill shutline spanning both doors
+    const rockerDoorSeam: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 18; k++) {
+      const dz = THREE.MathUtils.lerp(-0.84, GCC_ACCENT_DIMS.doorFrontZ, k / 18);
+      const [px, py, pz] = evalGccFlank(dz, GCC_ACCENT_DIMS.doorBottomV, side, false);
+      rockerDoorSeam.push([px + side * 0.0018, py, pz]);
+    }
+    addShutline(rockerDoorSeam, 0.0032);
+
+    // 6) Authentic curved rear-door shutline hugging forward curve of rear wheel arch!
+    const rearDoorSeam: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 16; k++) {
+      const t = k / 16;
+      const v = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorBottomV, 1.0, t);
+      // Stays forward of rear wheel arch (-0.879) at lower half, sweeping smoothly back toward C-pillar DLO (-0.98)
+      const archCurve = Math.sin(t * Math.PI * 0.65) * 0.055;
+      const dz = THREE.MathUtils.lerp(-0.84, -0.98, Math.pow(t, 1.35)) - archCurve * (1 - t);
+      const [px, py, pz] = evalGccFlank(dz, v, side, false);
+      rearDoorSeam.push([px + side * 0.0018, py, pz]);
+    }
+    addShutline(rearDoorSeam, 0.0032);
+
+    // 7) Rear bumper-to-quarter-panel cutline (tail-lamp lower corner cleanly into rear wheel-arch edge!)
+    const rearBumperCut: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      const bz = THREE.MathUtils.lerp(-1.82, -1.524, t);
+      const by = THREE.MathUtils.lerp(0.835, 0.49, t);
+      const [px, py, pz] = evalGccFlankAtTrueY(bz, by, side, false);
+      rearBumperCut.push([px + side * 0.0014, py, pz]);
+    }
+    addShutline(rearBumperCut, 0.0024);
+
+    // 8) Trunk-lid side deck + clean vertical rear trunk shutline
+    const trunkSideSeam: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 10; k++) {
+      const [tx, ty, tz] = evalTrunkDeckPoint(k / 10, side * GCC_ACCENT_DIMS.trunkSeamNx);
+      trunkSideSeam.push([tx, ty + 0.0014, tz]);
+    }
+    addShutline(trunkSideSeam, 0.0024);
+
+    const trunkRearCut: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 10; k++) {
+      const ty = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.rearBumperSplitTy + 0.02, 0.99, k / 10);
+      const [rx, ry, rz] = evalRearFasciaSculpted(side * GCC_ACCENT_DIMS.trunkSeamNx, ty);
+      trunkRearCut.push([rx, ry, rz - 0.0014]);
+    }
+    addShutline(trunkRearCut, 0.0024);
 
     if (side === 1) {
+      // Circular fuel filler door shutline on left rear quarter
       const fuelPts: Array<[number, number, number]> = [];
       for (let k = 0; k <= 20; k++) {
         const a = (k / 20) * Math.PI * 2;
-        const fz = -1.42 + Math.cos(a) * 0.072;
+        const fz = -1.44 + Math.cos(a) * 0.072;
         const fv = 0.8 + Math.sin(a) * 0.088;
-        const [px, py, pz] = evalGccFlank(fz, fv, 1);
+        const [px, py, pz] = evalGccFlank(fz, fv, 1, false);
         fuelPts.push([px + 0.002, py, pz]);
       }
       addShutline(fuelPts, 0.0022);
     }
 
-    // Rear door sculpted chrome pull handle along upper tornado crease
-    const [rhx, rhy, rhz] = evalGccFlank(-0.84, 0.8, side);
+    // Rear door sculpted chrome pull handle + recessed dark finger-cup pocket along upper tornado crease
+    const [rhx, rhy, rhz] = evalGccFlank(-0.74, 0.8, side, false);
     const rearHandleGroup = new THREE.Group();
-    rearHandleGroup.position.set(rhx + side * 0.007, rhy, rhz);
+    rearHandleGroup.position.set(rhx + side * 0.008, rhy, rhz);
+    const rearCup = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.015, 0.088, 6, 10)),
+      deepBlackMat,
+    );
+    rearCup.rotation.x = Math.PI / 2;
+    rearCup.scale.set(0.28, 1.0, 1.0);
+    rearCup.position.set(side * -0.006, -0.004, 0);
+    rearHandleGroup.add(rearCup);
     const rearGrip = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.012, 0.122, 6, 10)),
+      trackGeo(new THREE.CapsuleGeometry(0.012, 0.124, 6, 10)),
       chromeMat,
     );
     rearGrip.rotation.x = Math.PI / 2;
@@ -641,6 +758,40 @@ export function buildAccent2020Model(
     rearBase.position.x = side * -0.005;
     rearHandleGroup.add(rearBase);
     root.add(rearHandleGroup);
+  }
+
+  // Hood leading-edge horizontal shutline across front fascia above grille & headlamps
+  {
+    const hoodNosePts: THREE.Vector3[] = [];
+    for (let k = 0; k <= 28; k++) {
+      const nx = THREE.MathUtils.lerp(-GCC_ACCENT_DIMS.hoodSeamNx, GCC_ACCENT_DIMS.hoodSeamNx, k / 28);
+      const p = evalFrontSurfacePoint(nx, 1.0);
+      hoodNosePts.push(new THREE.Vector3(p.x, p.y + 0.001, p.z + 0.0024));
+    }
+    root.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoodNosePts), 48, 0.0032, 6, false),
+        ),
+        deepBlackMat,
+      ),
+    );
+
+    // Trunk-to-rear-bumper horizontal shutline seated cleanly on rear trunk lip
+    const trunkBotPts: THREE.Vector3[] = [];
+    for (let k = 0; k <= 28; k++) {
+      const nx = THREE.MathUtils.lerp(-GCC_ACCENT_DIMS.trunkSeamNx, GCC_ACCENT_DIMS.trunkSeamNx, k / 28);
+      const [rx, ry, rz] = evalRearFasciaSculpted(nx, GCC_ACCENT_DIMS.rearBumperSplitTy + 0.02);
+      trunkBotPts.push(new THREE.Vector3(rx, ry, rz - 0.0014));
+    }
+    root.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkBotPts), 48, 0.0024, 6, false),
+        ),
+        deepBlackMat,
+      ),
+    );
   }
 
   // =========================================================================
@@ -660,17 +811,17 @@ export function buildAccent2020Model(
   );
   root.add(roofAssemblyGroup);
 
-  // Recessed Matte-Black Wiper Cowl + Twin Animated Wiper Arms/Blades
+  // Recessed Matte-Black Wiper Cowl + Twin Animated Wiper Arms/Blades (synced with forward cowl z = 0.94)
   const cowlGeo = trackGeo(
     makeGridGeo(
       14,
       44,
       (iz, ix) => {
-        const z = THREE.MathUtils.lerp(0.77, 0.84, iz / 14);
+        const z = THREE.MathUtils.lerp(0.86, 0.94, iz / 14);
         const nx = (ix / 44 - 0.5) * 2;
         const x = nx * 0.72;
-        const y = 0.876 + (1 - nx * nx) * 0.018;
-        return [x, y, z - nx * nx * 0.045];
+        const y = 0.898 + (1 - nx * nx) * 0.016;
+        return [x, y, z - nx * nx * 0.044];
       },
       true,
     ),
@@ -683,7 +834,7 @@ export function buildAccent2020Model(
     [0.44, 0.44],
   ] as const) {
     const wPivot = new THREE.Group();
-    wPivot.position.set(px, 0.902, 0.805);
+    wPivot.position.set(px, 0.922, 0.905);
     wPivot.rotation.x = -0.56;
     root.add(wPivot);
     wiperPivots.push(wPivot);
@@ -726,6 +877,7 @@ export function buildAccent2020Model(
         deepBlack: deepBlackMat,
         glossBlack: glossBlackMat,
         projectorGlass: halogenBulbMat,
+        grilleMeshMat,
       },
       trackGeo,
       meshDensity,
@@ -892,7 +1044,7 @@ export function buildAccent2020Model(
     const headlamp = buildGccHeadlampAssembly(
       side,
       {
-        deepBlack: glossBlackMat,
+        deepBlack: deepBlackMat,
         chrome: chromeMat,
         drlLed: drlBarMat,
         projectorBulb: halogenBulbMat,
@@ -957,7 +1109,7 @@ export function buildAccent2020Model(
     root.add(outerTail);
 
     const tlSprite = new THREE.Sprite(tailGlowSpriteMat);
-    tlSprite.position.set(side * 0.56, 0.85, -2.14);
+    tlSprite.position.set(side * 0.54, 0.86, evalRearZAtXY(0.54, 0.86, -0.022));
     tlSprite.scale.set(0.24, 0.14, 1);
     tlSprite.raycast = () => {};
     root.add(tlSprite);
@@ -1026,7 +1178,7 @@ export function buildAccent2020Model(
     },
   });
   // Nestled cleanly lower so every cap, cover & hose clears the sleek curved 2020 GCC hood
-  engineBayHandle.group.position.set(0, 0.432, 1.42);
+  engineBayHandle.group.position.set(0, 0.432, 1.38);
   root.add(engineBayHandle.group);
 
   const hoodPivotPos: [number, number, number] = [
@@ -1166,17 +1318,17 @@ export function buildAccent2020Model(
     );
   }
 
-  // Centered Rear Hyundai H Emblem + dark-chrome backing + reverse camera pod
-  const embY = 0.912;
-  const rearEmbRimGeo = trackGeo(new THREE.CylinderGeometry(0.072, 0.076, 0.01, 28));
+  // Centered Rear Hyundai H Emblem + dark-chrome backing + reverse camera pod (seated proud on sculpted trunk face!)
+  const [, embY, embSurfZ] = evalRearFasciaSculpted(0, 0.87);
+  const rearEmbRimGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.072, 0.012, 28));
   rearEmbRimGeo.rotateX(Math.PI / 2);
   rearEmbRimGeo.scale(1.0, 0.52, 1.0);
   const rearEmbRim = new THREE.Mesh(rearEmbRimGeo, darkChromeMat);
-  rearEmbRim.position.set(0, embY - trunkPivotPos[1], -2.164 - trunkPivotPos[2]);
+  rearEmbRim.position.set(0, embY - trunkPivotPos[1], embSurfZ - 0.008 - trunkPivotPos[2]);
   trunkPivot.add(rearEmbRim);
 
-  const rearEmblem = createGccHyundaiEmblem(0.072, chromeMat, trackGeo, meshDensity);
-  rearEmblem.position.set(0, embY - trunkPivotPos[1], -2.174 - trunkPivotPos[2]);
+  const rearEmblem = createGccHyundaiEmblem(0.068, chromeMat, trackGeo, meshDensity);
+  rearEmblem.position.set(0, embY - trunkPivotPos[1], embSurfZ - 0.019 - trunkPivotPos[2]);
   rearEmblem.rotation.y = Math.PI;
   trunkPivot.add(rearEmblem);
 
@@ -1184,11 +1336,15 @@ export function buildAccent2020Model(
     trackGeo(new THREE.BoxGeometry(0.052, 0.018, 0.02)),
     glossBlackMat,
   );
-  revCamPod.position.set(0, 0.848 - trunkPivotPos[1], -2.155 - trunkPivotPos[2]);
+  revCamPod.position.set(
+    0,
+    0.848 - trunkPivotPos[1],
+    evalRearZAtXY(0, 0.848, 0.006) - trunkPivotPos[2],
+  );
   trunkPivot.add(revCamPod);
 
   // Clean recessed GCC rear license plate sitting flush on the visible face of the trapezoidal trunk trough
-  const [, plateY, recessWallZ] = evalRearFasciaSculpted(0, 0.47);
+  const [, plateY, recessWallZ] = evalRearFasciaSculpted(0, 0.68);
   const plateFrame = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(0.395, 0.102, 0.008)),
     darkChromeMat,
@@ -1229,9 +1385,9 @@ export function buildAccent2020Model(
     accentBadgeMat,
   );
   accentBadge.position.set(
-    0.49,
-    0.96 - trunkPivotPos[1],
-    evalRearZAtXY(0.49, 0.96, -0.007) - trunkPivotPos[2],
+    0.46,
+    0.945 - trunkPivotPos[1],
+    evalRearZAtXY(0.46, 0.945, -0.015) - trunkPivotPos[2],
   );
   accentBadge.rotation.y = Math.PI;
   trunkPivot.add(accentBadge);
@@ -1349,12 +1505,20 @@ export function buildAccent2020Model(
     speakerGrille.position.set(-side * 0.062, -0.15, -0.22);
     pivot.add(speakerGrille);
 
-    // Sculpted chrome-topped pull exterior front door handle along tornado crease (z = -0.04)
-    const [hx, hy, hz] = evalGccFlank(-0.04, 0.8, side);
+    // Sculpted chrome-topped pull exterior front door handle + dark finger-cup recess along tornado crease
+    const [hx, hy, hz] = evalGccFlank(0.02, 0.8, side, false);
     const handleGroup = new THREE.Group();
-    handleGroup.position.set(hx + side * 0.007 - pPos[0], hy - pPos[1], hz - pPos[2]);
+    handleGroup.position.set(hx + side * 0.008 - pPos[0], hy - pPos[1], hz - pPos[2]);
+    const frontCup = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.015, 0.088, 6, 10)),
+      deepBlackMat,
+    );
+    frontCup.rotation.x = Math.PI / 2;
+    frontCup.scale.set(0.28, 1.0, 1.0);
+    frontCup.position.set(side * -0.006, -0.004, 0);
+    handleGroup.add(frontCup);
     const grip = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.012, 0.122, 10, 16)),
+      trackGeo(new THREE.CapsuleGeometry(0.012, 0.124, 10, 16)),
       chromeMat,
     );
     grip.rotation.x = Math.PI / 2;
@@ -1382,8 +1546,9 @@ export function buildAccent2020Model(
     );
     pivot.add(frontBeltStrip);
 
-    // Sculpted Organic Dual-Tone Side Mirror with Curved Aerodynamic Fairing & LED Repeater
-    const [mx, my] = evalGccFlank(0.62, 1.0, side);
+    // Sculpted Organic Dual-Tone Side Mirror with Curved Aerodynamic Fairing & LED Repeater (synced to forward A-pillar!)
+    const mirrorZ = 0.70;
+    const [mx, my] = evalGccFlank(mirrorZ, 1.0, side, false);
     const mirrorGroup = buildGccSculptedSideMirror(
       side,
       {
@@ -1395,7 +1560,7 @@ export function buildAccent2020Model(
       trackGeo,
       meshDensity,
     );
-    mirrorGroup.position.set(mx - pPos[0], my + 0.014 - pPos[1], 0.62 - pPos[2]);
+    mirrorGroup.position.set(mx - pPos[0], my + 0.012 - pPos[1], mirrorZ - pPos[2]);
     pivot.add(mirrorGroup);
   };
 
@@ -1661,6 +1826,7 @@ export function buildAccent2020Model(
     const spinGroup = buildGcc16InchTurbineWheelSpinGroup(
       {
         tireRubber: tireMat,
+        tireSidewall: tireSidewallMat,
         alloySilver: silverWheelMat,
         gunmetalAlloy: gunmetalAlloyMat,
         deepBlack: deepBlackMat,
@@ -1738,9 +1904,9 @@ export function buildAccent2020Model(
   const applyPaint = (finish: ExteriorFinish) => {
     paintMat.color.set(finish.hex);
     paintMat.metalness = finish.metalness;
-    paintMat.roughness = Math.max(0.12, finish.roughness * 0.84);
+    paintMat.roughness = Math.max(0.08, finish.roughness * 0.65);
     paintMat.clearcoat = 1.0;
-    paintMat.clearcoatRoughness = Math.max(0.022, finish.clearcoatRoughness * 0.55);
+    paintMat.clearcoatRoughness = Math.max(0.018, finish.clearcoatRoughness * 0.36);
     const flakeScale = 0.012 + finish.flakeIntensity * 0.032;
     paintMat.normalScale.set(flakeScale, flakeScale);
     proceduralXrayMat.uniforms.uBaseColor.value
@@ -1765,11 +1931,11 @@ export function buildAccent2020Model(
     const nextTransmission = profile.transmission && !isSoftwareGl;
     if (nextTransmission !== currentTransmissionOn) {
       currentTransmissionOn = nextTransmission;
-      glassMat.transmission = nextTransmission ? 0.72 : 0;
-      glassMat.opacity = nextTransmission ? 0.9 : 0.5;
+      glassMat.transmission = nextTransmission ? 0.14 : 0;
+      glassMat.opacity = nextTransmission ? 0.96 : 0.94;
       glassMat.needsUpdate = true;
       headlampLensMat.transmission = nextTransmission ? 0.88 : 0;
-      headlampLensMat.opacity = nextTransmission ? 0.88 : 0.26;
+      headlampLensMat.opacity = nextTransmission ? 0.88 : 0.2;
       headlampLensMat.needsUpdate = true;
     }
 

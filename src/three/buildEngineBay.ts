@@ -651,16 +651,16 @@ export function buildHyperEngineBay(ctx: EngineBayBuildContext): EngineBayHandle
     }
   }
 
-  // Left-Side Black Steel Hood Prop Rod (anchored on far-left apron, rises upward-left just like the photo!)
+  // Left-Side Black Steel Hood Prop Rod (anchored on far-left apron, rests cleanly inside bay behind slam panel)
   const propRodPivot = new THREE.Group();
-  propRodPivot.position.set(-0.56, 0.175, 0.06);
+  propRodPivot.position.set(-0.56, 0.175, -0.24);
   group.add(propRodPivot);
-  const propRod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.005, 0.005, 0.66, 10)), sharedMats.glossBlack);
+  const propRod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.005, 0.005, 0.56, 10)), sharedMats.glossBlack);
   propRod.rotation.x = Math.PI / 2;
-  propRod.position.set(0, 0, 0.33);
+  propRod.position.set(0, 0, 0.28);
   propRodPivot.add(propRod);
   const propClip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.024, 0.016, 0.024)), cowlPlasticMat);
-  propClip.position.set(0, 0.004, 0.16);
+  propClip.position.set(0, 0.004, 0.14);
   propRodPivot.add(propClip);
 
   // =========================================================================

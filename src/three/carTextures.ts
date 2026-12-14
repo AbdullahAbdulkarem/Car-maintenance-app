@@ -103,15 +103,15 @@ function createHdrStudioEnvTexture(
         { u0: 0.42, u1: 0.54, v0: 0.35, v1: 0.41, softness: 0.025, r: 3.4, g: 3.5, b: 3.65 },
       ]
     : [
-        // Obsidian Commercial Light-Tunnel: true 13-15 EV overhead softbox strips with crisp dark bays between
-        { u0: 0.12, u1: 0.88, v0: 0.055, v1: 0.105, softness: 0.016, r: 14.5, g: 14.2, b: 13.8 },
-        { u0: 0.18, u1: 0.82, v0: 0.165, v1: 0.198, softness: 0.014, r: 9.6, g: 10.0, b: 10.8 },
-        // Warm key flank softbox (sculpts right body crease with razor-sharp specular shoulder line)
-        { u0: 0.07, u1: 0.34, v0: 0.315, v1: 0.395, softness: 0.022, r: 8.8, g: 8.1, b: 7.2 },
-        // Cool architectural fill flank softbox (sculpts left body crease)
-        { u0: 0.63, u1: 0.91, v0: 0.315, v1: 0.395, softness: 0.022, r: 6.8, g: 7.7, b: 9.2 },
+        // Obsidian Commercial Light-Tunnel: razor-crisp 15-17 EV overhead softbox strips with deep dark bays between
+        { u0: 0.10, u1: 0.90, v0: 0.052, v1: 0.098, softness: 0.011, r: 16.5, g: 16.4, b: 16.2 },
+        { u0: 0.16, u1: 0.84, v0: 0.162, v1: 0.194, softness: 0.010, r: 11.4, g: 11.8, b: 12.6 },
+        // Crisp key flank softbox (sculpts body tornado crease & hood V-creases with bright specular shoulder line)
+        { u0: 0.06, u1: 0.35, v0: 0.31, v1: 0.388, softness: 0.016, r: 10.6, g: 10.1, b: 9.4 },
+        // Cool architectural fill flank softbox
+        { u0: 0.62, u1: 0.92, v0: 0.31, v1: 0.388, softness: 0.016, r: 8.2, g: 9.1, b: 10.6 },
         // Crisp rear rim accent strip
-        { u0: 0.43, u1: 0.56, v0: 0.355, v1: 0.405, softness: 0.016, r: 7.2, g: 7.6, b: 8.4 },
+        { u0: 0.42, u1: 0.58, v0: 0.352, v1: 0.398, softness: 0.012, r: 8.8, g: 9.2, b: 10.0 },
       ];
 
   const smoothstep = (edge0: number, edge1: number, x: number) => {

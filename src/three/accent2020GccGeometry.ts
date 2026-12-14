@@ -25,26 +25,26 @@ export const GCC_ACCENT_DIMS = {
   halfWidth: 0.8645,
   height: 1.45,
   wheelbase: 2.58,
-  frontAxleZ: 1.345,
-  rearAxleZ: -1.235,
-  tireOuterRadius: 0.311,
-  rimRadius: 0.207,
-  tireWidth: 0.198,
-  wheelTrackHalf: 0.766,
-  archCutoutR: 0.342,
-  archCenterY: 0.314,
-  zFront: 2.14,
-  zRear: -2.185,
-  hoodHingeZ: 0.84,
-  hoodHingeY: 0.922,
-  hoodSeamNx: 0.76,
-  doorFrontZ: 0.76,
-  doorRearZ: -0.14,
+  frontAxleZ: 1.355,
+  rearAxleZ: -1.225,
+  tireOuterRadius: 0.314,
+  rimRadius: 0.214,
+  tireWidth: 0.208,
+  wheelTrackHalf: 0.782,
+  archCutoutR: 0.346,
+  archCenterY: 0.316,
+  zFront: 2.10,
+  zRear: -2.20,
+  hoodHingeZ: 0.94,
+  hoodHingeY: 0.916,
+  hoodSeamNx: 0.77,
+  doorFrontZ: 0.78,
+  doorRearZ: -0.10,
   doorBottomV: 0.085,
-  trunkHingeZ: -1.76,
-  trunkHingeY: 1.036,
-  trunkSeamNx: 0.78,
-  rearBumperSplitTy: 0.52,
+  trunkHingeZ: -1.62,
+  trunkHingeY: 1.032,
+  trunkSeamNx: 0.77,
+  rearBumperSplitTy: 0.50,
 } as const;
 
 export interface SubdivConfig {
@@ -67,29 +67,32 @@ interface BodyStation {
   noseSweep: number;
 }
 
-// Sculpted 2020 Hyundai Accent (HC/GCC) stations: sleek low-slung sloping hood, taut waist, refined fastback deck
+// Blueprint-accurate 2020 Hyundai Accent (HC/GCC) 4-door compact sedan stations:
+// Shorter, flatter sloping hood with zero beluga overhang; taut crisp flanks; extended sculpted rear deck
 const BODY_STATIONS: readonly BodyStation[] = [
-  { z: -2.185, yBot: 0.252, yBelt: 0.936, yCrown: 0.968, hwBot: 0.568, hwMid: 0.672, hwBelt: 0.638, noseSweep: 0.148 },
-  { z: -2.075, yBot: 0.222, yBelt: 0.974, yCrown: 1.006, hwBot: 0.708, hwMid: 0.798, hwBelt: 0.752, noseSweep: 0.076 },
-  { z: -1.9, yBot: 0.192, yBelt: 0.996, yCrown: 1.026, hwBot: 0.786, hwMid: 0.858, hwBelt: 0.814, noseSweep: 0.02 },
-  { z: -1.73, yBot: 0.174, yBelt: 1.006, yCrown: 1.034, hwBot: 0.81, hwMid: 0.876, hwBelt: 0.832, noseSweep: 0.0 },
-  // Muscular rear haunch over rear axle (-1.235)
-  { z: -1.235, yBot: 0.16, yBelt: 0.99, yCrown: 1.016, hwBot: 0.822, hwMid: 0.888, hwBelt: 0.844, noseSweep: 0.0 },
-  // Smooth hourglass transition into sculpted waist
-  { z: -0.68, yBot: 0.154, yBelt: 0.964, yCrown: 0.99, hwBot: 0.806, hwMid: 0.862, hwBelt: 0.828, noseSweep: 0.0 },
-  // Taut mid-body waist at B-pillar (-0.14)
-  { z: -0.14, yBot: 0.152, yBelt: 0.938, yCrown: 0.964, hwBot: 0.802, hwMid: 0.856, hwBelt: 0.824, noseSweep: 0.0 },
-  // Front door belly swelling organically toward front fender
-  { z: 0.36, yBot: 0.153, yBelt: 0.914, yCrown: 0.942, hwBot: 0.806, hwMid: 0.864, hwBelt: 0.828, noseSweep: 0.0 },
-  // A-pillar cowl (+0.84)
-  { z: 0.84, yBot: 0.156, yBelt: 0.888, yCrown: 0.918, hwBot: 0.814, hwMid: 0.874, hwBelt: 0.836, noseSweep: 0.0 },
-  // Smooth continuous 2020 Accent hood slope over front axle (+1.345)
-  { z: 1.345, yBot: 0.16, yBelt: 0.818, yCrown: 0.856, hwBot: 0.818, hwMid: 0.88, hwBelt: 0.838, noseSweep: 0.0 },
-  // Fluid aerodynamic front fender taper (zero kink, zero ripple!)
-  { z: 1.72, yBot: 0.166, yBelt: 0.742, yCrown: 0.782, hwBot: 0.788, hwMid: 0.844, hwBelt: 0.806, noseSweep: 0.044 },
-  { z: 1.98, yBot: 0.175, yBelt: 0.672, yCrown: 0.714, hwBot: 0.72, hwMid: 0.778, hwBelt: 0.738, noseSweep: 0.112 },
-  // Low-slung rounded 2020 Hyundai Accent nose plane meeting seamless elliptical bumper wrap
-  { z: 2.14, yBot: 0.184, yBelt: 0.618, yCrown: 0.658, hwBot: 0.632, hwMid: 0.698, hwBelt: 0.658, noseSweep: 0.168 },
+  // Extended rear trunk edge & stepped rear bumper corner (z = -2.20)
+  { z: -2.20, yBot: 0.242, yBelt: 0.952, yCrown: 0.974, hwBot: 0.592, hwMid: 0.696, hwBelt: 0.664, noseSweep: 0.132 },
+  { z: -2.06, yBot: 0.212, yBelt: 0.986, yCrown: 1.008, hwBot: 0.736, hwMid: 0.818, hwBelt: 0.782, noseSweep: 0.062 },
+  { z: -1.84, yBot: 0.184, yBelt: 1.004, yCrown: 1.024, hwBot: 0.802, hwMid: 0.864, hwBelt: 0.826, noseSweep: 0.012 },
+  // C-pillar base / trunk hinge (z = -1.62) -> genuine 0.58m extended sedan trunk deck!
+  { z: -1.62, yBot: 0.168, yBelt: 1.010, yCrown: 1.030, hwBot: 0.818, hwMid: 0.876, hwBelt: 0.836, noseSweep: 0.0 },
+  // Muscular rear haunch over rear axle (-1.225)
+  { z: -1.225, yBot: 0.156, yBelt: 0.994, yCrown: 1.014, hwBot: 0.826, hwMid: 0.884, hwBelt: 0.842, noseSweep: 0.0 },
+  // Taut rear door flank
+  { z: -0.66, yBot: 0.150, yBelt: 0.968, yCrown: 0.988, hwBot: 0.814, hwMid: 0.864, hwBelt: 0.830, noseSweep: 0.0 },
+  // Crisp B-pillar waist (-0.10)
+  { z: -0.10, yBot: 0.148, yBelt: 0.944, yCrown: 0.964, hwBot: 0.812, hwMid: 0.860, hwBelt: 0.828, noseSweep: 0.0 },
+  // Front door flank
+  { z: 0.42, yBot: 0.150, yBelt: 0.922, yCrown: 0.942, hwBot: 0.814, hwMid: 0.864, hwBelt: 0.830, noseSweep: 0.0 },
+  // Forward-set A-pillar cowl (+0.94) -> authentic shorter compact Accent hood!
+  { z: 0.94, yBot: 0.154, yBelt: 0.900, yCrown: 0.920, hwBot: 0.820, hwMid: 0.872, hwBelt: 0.836, noseSweep: 0.0 },
+  // Taut, flatter sloping 2020 Accent hood over front axle (+1.355)
+  { z: 1.355, yBot: 0.158, yBelt: 0.842, yCrown: 0.866, hwBot: 0.822, hwMid: 0.878, hwBelt: 0.838, noseSweep: 0.0 },
+  // Crisp tapered front fender leading into bold angular headlamp corner
+  { z: 1.72, yBot: 0.162, yBelt: 0.768, yCrown: 0.792, hwBot: 0.792, hwMid: 0.846, hwBelt: 0.808, noseSweep: 0.036 },
+  { z: 1.94, yBot: 0.168, yBelt: 0.706, yCrown: 0.728, hwBot: 0.734, hwMid: 0.790, hwBelt: 0.752, noseSweep: 0.094 },
+  // Clean sharp 2020 Accent nose plane (z = 2.10) — zero overhanging forehead lip!
+  { z: 2.10, yBot: 0.174, yBelt: 0.654, yCrown: 0.674, hwBot: 0.654, hwMid: 0.716, hwBelt: 0.678, noseSweep: 0.148 },
 ];
 
 const Z_FRONT = GCC_ACCENT_DIMS.zFront;
@@ -250,33 +253,34 @@ function sampleWheelArchCutY(z: number): void {
 }
 
 /**
- * Pure, unwarped G2-continuous Class-A flank surface evaluated directly at (z, yBase).
- * Zero dependency on wheel-arch cutout parameterization -> infinitely smooth analytical normals!
+ * Pure, unwarped G2-continuous Class-A flank surface evaluated directly at (z, yBase)
+ * with sharp stamped Hyundai Accent character creases and recessed side lamp pockets.
  */
 export function evalGccFlankAtTrueY(
   z: number,
   yBase: number,
   side: 1 | -1,
+  includeLampCavities = true,
 ): [number, number, number] {
   const s = sampleGccBodyFast(z);
   const bodySpan = Math.max(0.12, s.yBelt - s.yBot);
   const vBody = THREE.MathUtils.clamp((yBase - s.yBot) / bodySpan, 0, 1);
 
-  // Smooth top shoulder roll evaluated on true body height vBody (zero distortion above wheels!)
-  const shoulderRoll = THREE.MathUtils.smoothstep(vBody, 0.82, 1.0);
-  const y = yBase + Math.sin(shoulderRoll * Math.PI * 0.5) * 0.004 * (1 - shoulderRoll * 0.35);
+  // Smooth top shoulder roll evaluated on true body height vBody
+  const shoulderRoll = THREE.MathUtils.smoothstep(vBody, 0.84, 1.0);
+  const y = yBase + Math.sin(shoulderRoll * Math.PI * 0.5) * 0.0035 * (1 - shoulderRoll * 0.35);
 
-  // Full sensual S-curve body belly evaluated smoothly on vBody
-  const bellyCurve = Math.sin(Math.pow(vBody, 0.78) * Math.PI);
+  // Taut modern Hyundai sheet-metal tumblehome & lower belly
+  const bellyCurve = Math.sin(Math.pow(vBody, 0.82) * Math.PI);
   const baseLinear = THREE.MathUtils.lerp(s.hwBot, s.hwBelt, vBody);
   const midDiff = s.hwMid - (s.hwBot + s.hwBelt) * 0.5;
-  let xAbs = baseLinear + midDiff * bellyCurve * 1.18;
+  let xAbs = baseLinear + midDiff * bellyCurve * 1.12;
 
-  // True rolled G2 upper shoulder tuck (rolls 26mm inward over vBody=0.82..1.0)
-  const shoulderTuck = Math.pow(shoulderRoll, 1.85) * 0.026;
+  // Crisp upper shoulder tuck (22mm inward roll over top beltline)
+  const shoulderTuck = Math.pow(shoulderRoll, 1.9) * 0.022;
   xAbs -= shoulderTuck;
 
-  // Smooth RADIAL circular wheel-arch haunch swell & subtle stamped eyebrow lip (ZERO vertical creases!)
+  // Muscular stamped circular wheel-arch haunches & sharp eyebrow flare lip
   const rCut = GCC_ACCENT_DIMS.archCutoutR;
   const cy = GCC_ACCENT_DIMS.archCenterY;
   const dyArch = y - cy;
@@ -284,58 +288,85 @@ export function evalGccFlankAtTrueY(
   let radialLip = 0;
 
   const rDistF = Math.hypot(z - GCC_ACCENT_DIMS.frontAxleZ, dyArch);
-  if (rDistF < rCut + 0.22) {
-    const u = Math.max(0, rDistF - rCut) / 0.22;
+  if (rDistF < rCut + 0.2) {
+    const u = Math.max(0, rDistF - rCut) / 0.2;
     const bell = Math.cos(u * Math.PI * 0.5);
-    radialFlare = Math.max(radialFlare, bell * bell * 0.0085);
-    const dLip = Math.abs(rDistF - (rCut + 0.018));
-    radialLip = Math.max(radialLip, Math.exp(-((dLip / 0.048) ** 2)) * 0.0022);
+    radialFlare = Math.max(radialFlare, bell * bell * 0.011);
+    const dLip = Math.abs(rDistF - (rCut + 0.016));
+    radialLip = Math.max(radialLip, Math.exp(-((dLip / 0.032) ** 2)) * 0.0055);
   }
 
   const rDistR = Math.hypot(z - GCC_ACCENT_DIMS.rearAxleZ, dyArch);
-  if (rDistR < rCut + 0.26) {
-    const u = Math.max(0, rDistR - rCut) / 0.26;
+  if (rDistR < rCut + 0.24) {
+    const u = Math.max(0, rDistR - rCut) / 0.24;
     const bell = Math.cos(u * Math.PI * 0.5);
-    radialFlare = Math.max(radialFlare, bell * bell * 0.015);
-    const dLip = Math.abs(rDistR - (rCut + 0.018));
-    radialLip = Math.max(radialLip, Math.exp(-((dLip / 0.046) ** 2)) * 0.0024);
+    radialFlare = Math.max(radialFlare, bell * bell * 0.016);
+    const dLip = Math.abs(rDistR - (rCut + 0.016));
+    radialLip = Math.max(radialLip, Math.exp(-((dLip / 0.032) ** 2)) * 0.006);
   }
-  xAbs += (radialFlare + radialLip) * (1 - shoulderRoll * 0.8);
+  xAbs += (radialFlare + radialLip) * (1 - shoulderRoll * 0.78);
 
-  // Fluid, organic Hyundai rising upper character wave ("tornado line" — fades smoothly before front wheel arch!)
-  const tornadoV = THREE.MathUtils.lerp(0.83, 0.75, THREE.MathUtils.smoothstep(z, -1.9, 1.55));
+  // Razor-crisp 2020 Hyundai Accent rising "tornado" character crease running through door handles!
+  const tornadoV = THREE.MathUtils.lerp(0.84, 0.74, THREE.MathUtils.smoothstep(z, -2.02, 1.55));
   const tornadoMask =
-    THREE.MathUtils.smoothstep(z, -2.06, -1.68) * (1 - THREE.MathUtils.smoothstep(z, 1.18, 1.52));
+    THREE.MathUtils.smoothstep(z, -2.12, -1.78) * (1 - THREE.MathUtils.smoothstep(z, 1.24, 1.58));
   const dTor = vBody - tornadoV;
-  const tornadoWave =
-    Math.exp(-((dTor / 0.072) ** 2)) * 0.0115 -
-    Math.exp(-(((dTor - 0.082) / 0.078) ** 2)) * 0.0045;
-  xAbs += tornadoWave * tornadoMask;
+  const tornadoCrease =
+    Math.exp(-((dTor / 0.044) ** 2)) * 0.0155 -
+    Math.exp(-(((dTor + 0.048) / 0.048) ** 2)) * 0.0085;
+  xAbs += tornadoCrease * tornadoMask;
 
-  // Sculpted lower door hourglass rocker cove & athletic sill flare between the wheels
+  // Sharp lower-door sculpted rocker undercut & athletic sill blade between the wheels
   const betweenWheels =
-    THREE.MathUtils.smoothstep(z, -0.94, -0.68) * (1 - THREE.MathUtils.smoothstep(z, 0.76, 1.02));
-  const lowerV = THREE.MathUtils.lerp(0.25, 0.17, THREE.MathUtils.smoothstep(z, -0.85, 0.9));
-  const lowerCove = Math.exp(-(((vBody - lowerV) / 0.085) ** 2)) * 0.02 * betweenWheels;
-  const sillFlare = Math.exp(-(((vBody - 0.045) / 0.055) ** 2)) * 0.012 * betweenWheels;
+    THREE.MathUtils.smoothstep(z, -0.92, -0.70) * (1 - THREE.MathUtils.smoothstep(z, 0.78, 1.02));
+  const lowerV = THREE.MathUtils.lerp(0.24, 0.16, THREE.MathUtils.smoothstep(z, -0.85, 0.9));
+  const lowerCove = Math.exp(-(((vBody - lowerV) / 0.068) ** 2)) * 0.024 * betweenWheels;
+  const sillFlare = Math.exp(-(((vBody - 0.048) / 0.042) ** 2)) * 0.014 * betweenWheels;
   xAbs = xAbs - lowerCove + sillFlare;
+
+  // Crisp front-fender swept headlamp recess pocket & rear-quarter tail-lamp recess pocket
+  if (includeLampCavities) {
+    if (z > 1.62 && z <= Z_FRONT) {
+      const tL = THREE.MathUtils.clamp((Z_FRONT - z) / (Z_FRONT - 1.62), 0, 1);
+      const hlBot = THREE.MathUtils.lerp(0.502, s.yBelt - 0.028, Math.pow(tL, 0.78));
+      const hlTop = THREE.MathUtils.lerp(0.654, s.yBelt - 0.002, Math.pow(tL, 0.86));
+      const dIn = Math.min(y - hlBot, hlTop - y, z - 1.625);
+      if (dIn > 0) {
+        xAbs -= THREE.MathUtils.smoothstep(dIn, 0, 0.014) * 0.044 * (1 - tL * 0.25);
+      }
+    }
+    if (z >= Z_REAR && z < -1.62) {
+      const tR = THREE.MathUtils.clamp((z - Z_REAR) / (-1.62 - Z_REAR), 0, 1);
+      const tlBot = THREE.MathUtils.lerp(0.764, 0.904, Math.pow(tR, 0.78));
+      const tlTop = THREE.MathUtils.lerp(0.946, 0.958, tR);
+      const dIn = Math.min(y - tlBot, tlTop - y, -1.63 - z);
+      if (dIn > 0) {
+        xAbs -= THREE.MathUtils.smoothstep(dIn, 0, 0.014) * 0.032 * (1 - tR * 0.35);
+      }
+    }
+  }
 
   // Smooth elliptical plan-view sweep around front and rear corners
   const zWrap =
     z >= 0
-      ? z - s.noseSweep * Math.pow(Math.min(1, xAbs / 0.76), 2.15)
-      : z + s.noseSweep * Math.pow(Math.min(1, xAbs / 0.76), 2.15);
+      ? z - s.noseSweep * Math.pow(Math.min(1, xAbs / 0.78), 2.15)
+      : z + s.noseSweep * Math.pow(Math.min(1, xAbs / 0.78), 2.15);
 
   return [side * xAbs, y, zWrap];
 }
 
-export function evalGccFlank(z: number, vRaw: number, side: 1 | -1): [number, number, number] {
+export function evalGccFlank(
+  z: number,
+  vRaw: number,
+  side: 1 | -1,
+  includeLampCavities = true,
+): [number, number, number] {
   const v = vRaw <= 0 ? 0 : vRaw >= 1 ? 1 : vRaw;
   const s = sampleGccBodyFast(z);
   sampleWheelArchCutY(z);
   const sillY = s.yBot > _archCutY ? s.yBot : _archCutY;
   const yBase = THREE.MathUtils.lerp(sillY, s.yBelt, v);
-  return evalGccFlankAtTrueY(z, yBase, side);
+  return evalGccFlankAtTrueY(z, yBase, side, includeLampCavities);
 }
 
 // Exact normalized super-ellipse corner wrap: GUARANTEES blend(1.0) === 1.000000 (0.0mm bumper seam gap!)
@@ -343,34 +374,38 @@ const FRONT_ELLIPSE_K = 0.992;
 const FRONT_ELLIPSE_NORM = 1 / (1 - Math.sqrt(1 - FRONT_ELLIPSE_K));
 function frontCornerBlend(absNx: number): number {
   const arc =
-    (1 - Math.sqrt(Math.max(0, 1 - Math.pow(absNx, 2.08) * FRONT_ELLIPSE_K))) * FRONT_ELLIPSE_NORM;
-  return THREE.MathUtils.lerp(Math.pow(absNx, 2.0), arc, 0.78);
+    (1 - Math.sqrt(Math.max(0, 1 - Math.pow(absNx, 2.12) * FRONT_ELLIPSE_K))) * FRONT_ELLIPSE_NORM;
+  return THREE.MathUtils.lerp(Math.pow(absNx, 2.02), arc, 0.76);
 }
 
 const REAR_ELLIPSE_K = 0.99;
 const REAR_ELLIPSE_NORM = 1 / (1 - Math.sqrt(1 - REAR_ELLIPSE_K));
 function rearCornerBlend(absNx: number): number {
   const arc =
-    (1 - Math.sqrt(Math.max(0, 1 - Math.pow(absNx, 2.2) * REAR_ELLIPSE_K))) * REAR_ELLIPSE_NORM;
-  return THREE.MathUtils.lerp(Math.pow(absNx, 2.06), arc, 0.68);
+    (1 - Math.sqrt(Math.max(0, 1 - Math.pow(absNx, 2.25) * REAR_ELLIPSE_K))) * REAR_ELLIPSE_NORM;
+  return THREE.MathUtils.lerp(Math.pow(absNx, 2.08), arc, 0.66);
 }
 
-// Smooth G2-continuous elliptical front surface curving seamlessly into front fenders (0.0mm gap!)
+// Crisp, taut 2020 Hyundai Accent front prow: receding top nose meeting hood cleanly (ZERO overhanging brow!)
+// while projecting smoothly forward at the cascading grille & sharp lower bumper chin spoiler!
+function evalFrontNoseCurve(ty: number): number {
+  const grilleProw = Math.sin(Math.pow(ty, 0.78) * Math.PI * 0.94) * 0.068;
+  const chinLip = Math.exp(-(((ty - 0.10) / 0.085) ** 2)) * 0.032;
+  const topSlopeBack = Math.pow(ty, 2.0) * 0.022;
+  const lowerTuck = Math.pow(Math.max(0, 0.09 - ty) / 0.09, 1.5) * 0.020;
+  return grilleProw + chinLip - topSlopeBack - lowerTuck;
+}
+
 export function evalFrontSurfacePoint(
   nxRaw: number,
   tyRaw: number,
 ): { x: number; y: number; z: number; edgeX: number } {
   const ty = tyRaw <= 0 ? 0 : tyRaw >= 1 ? 1 : tyRaw;
   const nx = nxRaw <= -1 ? -1 : nxRaw >= 1 ? 1 : nxRaw;
-  const [edgeX, edgeY, edgeZ] = evalGccFlank(Z_FRONT, ty, 1);
-  // Sleek aerodynamic 2020 Accent prow profile peaking at mid-grille and tucking cleanly under chin
-  const noseCurve =
-    Math.sin(Math.pow(ty, 0.82) * Math.PI * 0.95) * 0.088 -
-    Math.pow(ty, 2.15) * 0.028 -
-    Math.pow(Math.max(0, 0.24 - ty) / 0.24, 1.8) * 0.028;
-  const centerZ = Z_FRONT + noseCurve;
+  const [edgeX, edgeY, edgeZ] = evalGccFlank(Z_FRONT, ty, 1, false);
+  const centerZ = Z_FRONT + evalFrontNoseCurve(ty);
   const sFront = sampleGccBodyFast(Z_FRONT);
-  const centerY = edgeY + (sFront.yCrown - edgeY) * Math.pow(ty, 1.28);
+  const centerY = edgeY + (sFront.yCrown - edgeY) * Math.pow(ty, 1.25);
 
   const absNx = Math.abs(nx);
   const x = nx * edgeX;
@@ -387,15 +422,21 @@ export function evalFrontZAtXY(x: number, y: number, offset = 0): number {
     0,
     1,
   );
-  const [edgeX, , edgeZ] = evalGccFlank(Z_FRONT, ty, 1);
-  const noseCurve =
-    Math.sin(Math.pow(ty, 0.82) * Math.PI * 0.95) * 0.088 -
-    Math.pow(ty, 2.15) * 0.028 -
-    Math.pow(Math.max(0, 0.24 - ty) / 0.24, 1.8) * 0.028;
-  const centerZ = Z_FRONT + noseCurve;
+  const [edgeX, , edgeZ] = evalGccFlank(Z_FRONT, ty, 1, false);
+  const centerZ = Z_FRONT + evalFrontNoseCurve(ty);
   const absNx = THREE.MathUtils.clamp(Math.abs(x) / Math.max(0.1, edgeX), 0, 1);
   const blend = frontCornerBlend(absNx);
   return THREE.MathUtils.lerp(centerZ, edgeZ, blend) + offset;
+}
+
+// Authentic 2020 Hyundai Accent rear profile: sloping trunk lid stepping cleanly OUTWARD onto a real
+// horizontal rear bumper deck shelf (ty ~ 0.44..0.52) so it NEVER looks like a flat vertical wall!
+function evalRearProfileZ(ty: number): number {
+  const bumperStep = (1 - THREE.MathUtils.smoothstep(ty, 0.45, 0.55)) * 0.078;
+  const bumperBelly = Math.exp(-(((ty - 0.34) / 0.16) ** 2)) * 0.018;
+  const lowerTuck = ty < 0.20 ? Math.pow((0.20 - ty) / 0.20, 1.45) * 0.052 : 0;
+  const trunkSlope = Math.pow(Math.max(0, ty - 0.48) / 0.52, 1.25) * 0.068;
+  return Z_REAR - bumperStep - bumperBelly + lowerTuck + trunkSlope;
 }
 
 export function evalRearSurfacePoint(
@@ -404,13 +445,10 @@ export function evalRearSurfacePoint(
 ): { x: number; y: number; z: number; edgeX: number } {
   const ty = tyRaw <= 0 ? 0 : tyRaw >= 1 ? 1 : tyRaw;
   const nx = nxRaw <= -1 ? -1 : nxRaw >= 1 ? 1 : nxRaw;
-  const [edgeX, edgeY, edgeZ] = evalGccFlank(Z_REAR, ty, 1);
-  const shelf = Math.exp(-(((ty - 0.42) / 0.24) ** 2)) * 0.044;
-  const lowerTuck = ty < 0.24 ? Math.pow((0.24 - ty) / 0.24, 1.4) * 0.042 : 0;
-  const upperLean = Math.pow(ty, 1.75) * 0.068;
-  const centerZ = Z_REAR - shelf + lowerTuck + upperLean;
+  const [edgeX, edgeY, edgeZ] = evalGccFlank(Z_REAR, ty, 1, false);
+  const centerZ = evalRearProfileZ(ty);
   const sRear = sampleGccBodyFast(Z_REAR);
-  const centerY = edgeY + (sRear.yCrown - edgeY) * Math.pow(ty, 1.32);
+  const centerY = edgeY + (sRear.yCrown - edgeY) * Math.pow(ty, 1.3);
 
   const absNx = Math.abs(nx);
   const x = nx * edgeX;
@@ -427,18 +465,15 @@ export function evalRearZAtXY(x: number, y: number, offset = 0): number {
     0,
     1,
   );
-  const [edgeX, , edgeZ] = evalGccFlank(Z_REAR, ty, 1);
-  const shelf = Math.exp(-(((ty - 0.42) / 0.24) ** 2)) * 0.044;
-  const lowerTuck = ty < 0.24 ? Math.pow((0.24 - ty) / 0.24, 1.4) * 0.042 : 0;
-  const upperLean = Math.pow(ty, 1.75) * 0.068;
-  const centerZ = Z_REAR - shelf + lowerTuck + upperLean;
+  const [edgeX, , edgeZ] = evalGccFlank(Z_REAR, ty, 1, false);
+  const centerZ = evalRearProfileZ(ty);
   const absNx = THREE.MathUtils.clamp(Math.abs(x) / Math.max(0.1, edgeX), 0, 1);
   const blend = rearCornerBlend(absNx);
   return THREE.MathUtils.lerp(centerZ, edgeZ, blend) + offset;
 }
 
 // =============================================================================
-// FASTBACK GREENHOUSE ANALYTICAL SURFACE (WITH ROLLED CANTRAIL SHOULDER)
+// CRISP 4-DOOR SEDAN GREENHOUSE (TIGHTER FLATTER ROOFLINE + SHARP C-PILLAR KINK)
 // =============================================================================
 interface GhStation {
   z: number;
@@ -448,15 +483,19 @@ interface GhStation {
 }
 
 const GH_STATIONS: readonly GhStation[] = [
-  { z: -1.76, yTop: 1.022, hwTop: 0.722, camber: 0.018 },
-  { z: -1.52, yTop: 1.124, hwTop: 0.658, camber: 0.025 },
-  { z: -1.24, yTop: 1.244, hwTop: 0.6, camber: 0.033 },
-  { z: -0.92, yTop: 1.356, hwTop: 0.562, camber: 0.042 },
-  { z: -0.58, yTop: 1.414, hwTop: 0.55, camber: 0.048 },
-  { z: -0.22, yTop: 1.424, hwTop: 0.548, camber: 0.05 },
-  { z: 0.12, yTop: 1.386, hwTop: 0.558, camber: 0.044 },
-  { z: 0.46, yTop: 1.196, hwTop: 0.62, camber: 0.032 },
-  { z: 0.84, yTop: 0.908, hwTop: 0.744, camber: 0.016 },
+  // C-pillar meets extended rear trunk deck at z = -1.62
+  { z: -1.62, yTop: 1.032, hwTop: 0.736, camber: 0.014 },
+  { z: -1.36, yTop: 1.168, hwTop: 0.668, camber: 0.018 },
+  { z: -1.08, yTop: 1.318, hwTop: 0.606, camber: 0.022 },
+  // Crisp rear roof header (flatter 2020 Accent sedan crown, zero jellybean bubble!)
+  { z: -0.76, yTop: 1.408, hwTop: 0.564, camber: 0.026 },
+  { z: -0.36, yTop: 1.428, hwTop: 0.556, camber: 0.028 },
+  { z: 0.04, yTop: 1.422, hwTop: 0.558, camber: 0.027 },
+  // Front windshield header
+  { z: 0.28, yTop: 1.388, hwTop: 0.572, camber: 0.024 },
+  // Steep crisp raked A-pillar down to forward cowl (+0.94)
+  { z: 0.62, yTop: 1.178, hwTop: 0.646, camber: 0.018 },
+  { z: 0.94, yTop: 0.916, hwTop: 0.752, camber: 0.012 },
 ];
 
 const _ghZ = GH_STATIONS.map((g) => g.z);
@@ -486,22 +525,23 @@ export function evalGccGhSide(
 ): [number, number, number] {
   const v = vRaw <= 0 ? 0 : vRaw >= 1 ? 1 : vRaw;
   const g = sampleGccGh(z);
-  const [fx, fy] = evalGccFlank(z, 1.0, side);
+  const [fx, fy] = evalGccFlank(z, 1.0, side, false);
   const botX = Math.abs(fx);
   const botY = fy;
-  // Luscious double-curved tumblehome glass bow + smooth top cantrail shoulder roll!
-  const glassBow = Math.sin(Math.pow(v, 0.86) * Math.PI) * 0.032;
-  const topRoll = THREE.MathUtils.smoothstep(v, 0.82, 1.0);
-  const xAbs = THREE.MathUtils.lerp(botX, g.hwTop, v) + glassBow - Math.pow(topRoll, 1.7) * 0.012 - inset;
-  const y = THREE.MathUtils.lerp(botY, g.yTop, v) + Math.sin(v * Math.PI) * 0.015;
+  // Taut sedan tumblehome (refined 20mm bow instead of puffy bubble) + clean cantrail roll
+  const glassBow = Math.sin(Math.pow(v, 0.88) * Math.PI) * 0.02;
+  const topRoll = THREE.MathUtils.smoothstep(v, 0.85, 1.0);
+  const xAbs = THREE.MathUtils.lerp(botX, g.hwTop, v) + glassBow - Math.pow(topRoll, 1.8) * 0.01 - inset;
+  const y = THREE.MathUtils.lerp(botY, g.yTop, v) + Math.sin(v * Math.PI) * 0.008;
   return [side * xAbs, y, z];
 }
 
 export function evalGccDloTopV(z: number): number {
-  if (z >= 0.68 || z <= -1.36) return 0.0;
-  const frontOpen = 1 - THREE.MathUtils.smoothstep(z, 0.14, 0.68);
-  const rearOpen = THREE.MathUtils.smoothstep(z, -1.36, -0.78);
-  return 0.875 * Math.pow(frontOpen, 0.7) * Math.pow(rearOpen, 0.76);
+  if (z >= 0.76 || z <= -1.30) return 0.0;
+  // Crisp flat-ish sedan daylight opening with sharp front A-pillar taper & angular rear quarter kink!
+  const frontOpen = 1 - THREE.MathUtils.smoothstep(z, 0.24, 0.76);
+  const rearOpen = THREE.MathUtils.smoothstep(z, -1.30, -0.78);
+  return 0.885 * Math.pow(frontOpen, 0.56) * Math.pow(rearOpen, 0.52);
 }
 
 /**
@@ -766,37 +806,42 @@ export function createGccWheelArchReturnLip(
 }
 
 // =============================================================================
-// 2. SCULPTED G2-CURVED HOOD (ARTICULATED) + FIXED UPPER FRONT FENDER SHOULDERS
+// 2. SCULPTED G2-CURVED HOOD WITH CRISP TWIN V-CREASES + UPPER FENDER SHOULDERS
 // =============================================================================
-function evalHoodDeckPoint(z: number, nx: number): [number, number, number] {
+export function evalHoodDeckPoint(z: number, nx: number): [number, number, number] {
   const tz = THREE.MathUtils.clamp(
     (z - GCC_ACCENT_DIMS.hoodHingeZ) / (Z_FRONT - GCC_ACCENT_DIMS.hoodHingeZ),
     0,
     1,
   );
   const s = sampleGccBody(z);
-  const [edgeX, edgeY, edgeZ] = evalGccFlank(z, 1.0, 1);
+  const [edgeX, edgeY, edgeZ] = evalGccFlank(z, 1.0, 1, false);
 
   const absNx = Math.abs(nx);
   const x = nx * edgeX;
 
-  // Smooth, taut OEM stamped hood dome with subtle twin character lines (no harsh ribbed grooves!)
-  const crown = (1 - Math.pow(absNx, 1.92)) * (s.yCrown - edgeY);
-  const innerLine = THREE.MathUtils.lerp(0.56, 0.44, tz);
-  const innerRidge =
-    Math.exp(-(((absNx - innerLine) / 0.085) ** 2)) * 0.0085 * Math.sin(tz * Math.PI * 0.92);
-  const centerDip = Math.exp(-((absNx / 0.32) ** 2)) * 0.0022 * Math.sin(tz * Math.PI);
+  // Taut, flatter 2020 Accent hood with razor-crisp twin Hyundai V-creases tapering into top grille corners!
+  const crown = (1 - Math.pow(absNx, 2.05)) * (s.yCrown - edgeY);
+  const vLine = THREE.MathUtils.lerp(0.60, 0.44, tz);
+  const vFade = THREE.MathUtils.smoothstep(tz, 0.04, 0.18) * (1 - THREE.MathUtils.smoothstep(tz, 0.88, 1.0));
+  const dV = absNx - vLine;
+  // Sharp stepped Hyundai V-crease: raised outer shoulder dropping crisply into taut center power-dome
+  const vCrease =
+    Math.exp(-((dV / 0.045) ** 2)) * 0.0115 * vFade -
+    Math.exp(-(((dV + 0.052) / 0.055) ** 2)) * 0.0055 * vFade;
+  const centerDome = Math.exp(-((absNx / 0.28) ** 2)) * 0.004 * vFade;
   const outerSwell =
-    Math.exp(-(((absNx - 0.82) / 0.14) ** 2)) *
-    0.009 *
-    THREE.MathUtils.smoothstep(tz, 0.06, 0.34) *
-    (1 - THREE.MathUtils.smoothstep(tz, 0.74, 0.98));
+    Math.exp(-(((absNx - 0.84) / 0.11) ** 2)) *
+    0.0085 *
+    THREE.MathUtils.smoothstep(tz, 0.06, 0.30) *
+    (1 - THREE.MathUtils.smoothstep(tz, 0.72, 0.96));
 
   const frontMatch = evalFrontSurfacePoint(nx, 1.0);
-  const yBase = edgeY + crown + innerRidge + outerSwell - centerDip;
-  const y = THREE.MathUtils.lerp(yBase, frontMatch.y, Math.pow(tz, 5.0));
+  const yBase = edgeY + crown + vCrease + centerDome + outerSwell;
+  const y = THREE.MathUtils.lerp(yBase, frontMatch.y, Math.pow(tz, 4.2));
 
-  const centerZ = z + Math.pow(tz, 3.8) * (frontMatch.z - Z_FRONT);
+  // Taper cleanly into frontMatch.z with ZERO forward-bulging forehead lip!
+  const centerZ = z + Math.pow(tz, 3.2) * (frontMatch.z - Z_FRONT);
   const zBlend = frontCornerBlend(absNx);
   const zw = THREE.MathUtils.lerp(centerZ, edgeZ, zBlend);
   return [x, y, zw];
@@ -826,11 +871,10 @@ export function createGccHoodPanelGeometry(
       const z = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.hoodHingeZ, Z_FRONT, tz);
       const nx = THREE.MathUtils.lerp(-seam, seam, ix / segX);
       const n = analyticNormal(evalHoodDeckPoint, z, nx, 0.004, 0.006, false);
-      // Roll leading nose lip normal smoothly forward to meet bumper header with zero horizontal crease!
-      const lipRoll = THREE.MathUtils.smoothstep(tz, 0.88, 1.0);
+      const lipRoll = THREE.MathUtils.smoothstep(tz, 0.90, 1.0);
       if (lipRoll > 0) {
-        const my = THREE.MathUtils.lerp(n[1], 0.56, lipRoll * 0.72);
-        const mz = THREE.MathUtils.lerp(n[2], 0.8, lipRoll * 0.72);
+        const my = THREE.MathUtils.lerp(n[1], 0.58, lipRoll * 0.65);
+        const mz = THREE.MathUtils.lerp(n[2], 0.78, lipRoll * 0.65);
         const len = Math.hypot(n[0], my, mz) || 1;
         return [n[0] / len, my / len, mz / len];
       }
@@ -868,10 +912,10 @@ export function createGccFrontFenderShoulderGeometry(
           ? THREE.MathUtils.lerp(seam, 1.0, ix / segX)
           : THREE.MathUtils.lerp(-1.0, -seam, ix / segX);
       const n = analyticNormal(evalHoodDeckPoint, z, nx, 0.004, 0.006, false);
-      const lipRoll = THREE.MathUtils.smoothstep(tz, 0.88, 1.0);
+      const lipRoll = THREE.MathUtils.smoothstep(tz, 0.90, 1.0);
       if (lipRoll > 0) {
-        const my = THREE.MathUtils.lerp(n[1], 0.56, lipRoll * 0.72);
-        const mz = THREE.MathUtils.lerp(n[2], 0.8, lipRoll * 0.72);
+        const my = THREE.MathUtils.lerp(n[1], 0.58, lipRoll * 0.65);
+        const mz = THREE.MathUtils.lerp(n[2], 0.78, lipRoll * 0.65);
         const len = Math.hypot(n[0], my, mz) || 1;
         return [n[0] / len, my / len, mz / len];
       }
@@ -883,23 +927,22 @@ export function createGccFrontFenderShoulderGeometry(
 }
 
 // =============================================================================
-// 3. ULTRA-HIGH-RES FRONT BUMPER FASCIA + 2020 ACCENT CASCADING GRILLE + FOGS
+// 3. CHISELED 2020 ACCENT FRONT BUMPER FASCIA + CASCADING GRILLE + TRIANGULAR FOGS
 // =============================================================================
 function grilleHalfW(y: number): number {
   // Authentic wide 2020 Hyundai Accent (HC/GCC) concave-cheek Cascading Grille silhouette:
-  // Wide upper shoulders (±0.468) sweeping directly into pointed headlamp inner tips!
-  if (y > 0.592 || y < 0.252) return 0;
-  if (y >= 0.525) {
-    const t = (y - 0.525) / (0.592 - 0.525);
-    return THREE.MathUtils.lerp(0.468, 0.436, Math.pow(t, 1.15));
+  // Upper shoulders sweep right into inner corners of the tall angular headlamps!
+  if (y > 0.628 || y < 0.258) return 0;
+  if (y >= 0.556) {
+    const t = (y - 0.556) / (0.628 - 0.556);
+    return THREE.MathUtils.lerp(0.456, 0.422, Math.pow(t, 1.12));
   }
-  if (y >= 0.322) {
-    const t = (y - 0.322) / (0.525 - 0.322);
-    // Signature Hyundai cascading concave cheek sweep
-    return THREE.MathUtils.lerp(0.358, 0.468, Math.pow(t, 0.84)) - Math.sin(t * Math.PI) * 0.013;
+  if (y >= 0.330) {
+    const t = (y - 0.330) / (0.556 - 0.330);
+    return THREE.MathUtils.lerp(0.348, 0.456, Math.pow(t, 0.82)) - Math.sin(t * Math.PI) * 0.015;
   }
-  const t = (y - 0.252) / (0.322 - 0.252);
-  return THREE.MathUtils.lerp(0.314, 0.358, Math.pow(t, 0.85));
+  const t = (y - 0.258) / (0.330 - 0.258);
+  return THREE.MathUtils.lerp(0.304, 0.348, Math.pow(t, 0.85));
 }
 
 function evalSculptedFrontFascia(ty: number, nx: number): [number, number, number] {
@@ -907,37 +950,54 @@ function evalSculptedFrontFascia(ty: number, nx: number): [number, number, numbe
   let { x, y, z } = base;
   const ax = Math.abs(x);
 
-  // Clean recessed cascading hexagonal grille cavity (-0.092m deep so zero paint ever pokes through!)
+  // Chiseled bumper cheek character ridges radiating out from cascading grille corners & lower chin!
+  const cornerFade = 1 - THREE.MathUtils.smoothstep(Math.abs(nx), 0.84, 0.98);
+  // Crisp ridge running from upper-side grille shoulder diagonally outward under headlamp
+  const upperCheekY = THREE.MathUtils.lerp(0.51, 0.47, THREE.MathUtils.clamp((ax - 0.44) / 0.26, 0, 1));
+  const cheekMask = THREE.MathUtils.smoothstep(ax, 0.42, 0.48) * cornerFade;
+  z += Math.exp(-(((y - upperCheekY) / 0.022) ** 2)) * 0.014 * cheekMask;
+
+  // Crisp lower chin spoiler blade & outer aero winglets framing bottom of bumper!
+  const chinLipRidge = Math.exp(-(((y - 0.205) / 0.018) ** 2)) * 0.018 * cornerFade;
+  z += chinLipRidge;
+
+  // Deeply recessed hexagonal cascading grille cavity (-0.098m deep)
   const ghw = grilleHalfW(y);
   if (ghw > 0.01) {
-    const dIn = Math.min(ghw - ax, 0.592 - y, y - 0.252);
+    const dIn = Math.min(ghw - ax, 0.628 - y, y - 0.258);
     if (dIn > 0) {
-      z -= THREE.MathUtils.smoothstep(dIn, 0, 0.015) * 0.092;
+      z -= THREE.MathUtils.smoothstep(dIn, 0, 0.014) * 0.098;
     }
   }
 
-  // Wide sleek lower chin air-dam slot recessed strictly inside lower bumper skirt
-  const chinDist = Math.min(0.41 - ax, 0.232 - y, y - 0.19);
+  // Wide recessed lower chin air-dam slot beneath cascading grille
+  const chinDist = Math.min(0.415 - ax, 0.236 - y, y - 0.184);
   if (chinDist > 0) {
-    z -= THREE.MathUtils.smoothstep(chinDist, 0, 0.016) * 0.048;
+    z -= THREE.MathUtils.smoothstep(chinDist, 0, 0.014) * 0.052;
   }
 
-  // Sculpted wide, swept 2020 Hyundai Accent corner fog-lamp air-curtain pocket strictly inside edgeX
-  if (y >= 0.228 && y <= 0.402 && ax >= 0.425 && ax <= 0.642) {
-    const tH = THREE.MathUtils.clamp((y - 0.236) / (0.394 - 0.236), 0, 1);
-    const minX = THREE.MathUtils.lerp(0.432, 0.506, Math.pow(tH, 0.85));
-    const maxX = THREE.MathUtils.lerp(0.602, 0.634, Math.sin(tH * Math.PI * 0.74));
-    const dFog = Math.min(ax - minX, maxX - ax, y - 0.236, 0.394 - y);
+  // BOLD 2020 Hyundai Accent triangular / boomerang corner fog-lamp air-curtain intakes!
+  if (y >= 0.214 && y <= 0.448 && ax >= 0.405 && ax <= 0.708) {
+    const tH = THREE.MathUtils.clamp((y - 0.220) / (0.442 - 0.220), 0, 1);
+    // Wide triangular bottom tapering sharply inward/upward to an aggressive outer corner peak
+    const minX = THREE.MathUtils.lerp(0.418, 0.562, Math.pow(tH, 1.05));
+    const maxX = THREE.MathUtils.lerp(0.658, 0.692, Math.sin(tH * Math.PI * 0.72));
+    const dFog = Math.min(ax - minX, maxX - ax, y - 0.220, 0.442 - y);
     if (dFog > 0) {
-      z -= THREE.MathUtils.smoothstep(dFog, 0, 0.022) * 0.056;
+      z -= THREE.MathUtils.smoothstep(dFog, 0, 0.018) * 0.068;
+    } else if (dFog > -0.028) {
+      // Raised crisp sculpted bumper frame lip right around the triangular intake!
+      z += Math.exp(-(((dFog + 0.012) / 0.014) ** 2)) * 0.011 * cornerFade;
     }
   }
 
-  // Recessed swept almond headlamp pocket on upper outer nose corners so dark lamp bucket sits 100% clean!
-  if (y >= 0.515 && ax >= 0.435) {
-    const dLamp = Math.min(ax - 0.435, y - 0.515);
+  // Deeply carved tall angular headlamp pocket on upper outer nose corners (-0.052m deep!)
+  if (y >= 0.495 && ax >= 0.422) {
+    const tX = THREE.MathUtils.clamp((ax - 0.422) / 0.25, 0, 1);
+    const hlBot = THREE.MathUtils.lerp(0.552, 0.502, Math.sin(tX * Math.PI * 0.72));
+    const dLamp = Math.min(ax - 0.426, y - hlBot);
     if (dLamp > 0) {
-      z -= THREE.MathUtils.smoothstep(dLamp, 0, 0.018) * 0.024;
+      z -= THREE.MathUtils.smoothstep(dLamp, 0, 0.016) * 0.052;
     }
   }
 
@@ -958,14 +1018,12 @@ export function createGccFrontBumperFasciaGeometry(density = 1.0): THREE.BufferG
       const nx = (ix / segX - 0.5) * 2;
       const absNx = Math.abs(nx);
       let [mx, my, mz] = analyticNormal(evalSculptedFrontFascia, ty, nx, 0.003, 0.003, true);
-      // Roll upper bumper header normal smoothly upward to meet hood leading edge with zero step shadow!
-      const topRoll = THREE.MathUtils.smoothstep(ty, 0.86, 1.0) * (1 - THREE.MathUtils.smoothstep(absNx, 0.85, 1.0));
+      const topRoll = THREE.MathUtils.smoothstep(ty, 0.88, 1.0) * (1 - THREE.MathUtils.smoothstep(absNx, 0.85, 1.0));
       if (topRoll > 0) {
-        my = THREE.MathUtils.lerp(my, 0.54, topRoll * 0.72);
-        mz = THREE.MathUtils.lerp(mz, 0.82, topRoll * 0.45);
+        my = THREE.MathUtils.lerp(my, 0.56, topRoll * 0.65);
+        mz = THREE.MathUtils.lerp(mz, 0.80, topRoll * 0.45);
       }
-      // Seamlessly blend outer corner normals (|nx| = 0.80..1.0) into exact front-fender flank normal!
-      const cornerBlend = THREE.MathUtils.smoothstep(absNx, 0.8, 1.0);
+      const cornerBlend = THREE.MathUtils.smoothstep(absNx, 0.82, 1.0);
       if (cornerBlend > 0) {
         const side: 1 | -1 = nx >= 0 ? 1 : -1;
         const yBase = THREE.MathUtils.lerp(sFront.yBot, sFront.yBelt, ty);
@@ -1029,6 +1087,7 @@ export function buildGccCascadingGrilleAndFogs(
     deepBlack: THREE.Material;
     glossBlack: THREE.Material;
     projectorGlass: THREE.Material;
+    grilleMeshMat?: THREE.Material;
   },
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   density = 1.0,
@@ -1036,35 +1095,36 @@ export function buildGccCascadingGrilleAndFogs(
   const g = new THREE.Group();
 
   // Authentic wide 2020 Hyundai Accent (HC/GCC) Concave-Cheek Cascading Grille Surround
+  // NOTE: Closed CatmullRomCurve3 must NOT duplicate perimeter[0] — duplicating point 0 creates a cusp spike!
   const perimeter: Array<[number, number]> = [
-    [-0.436, 0.588],
-    [0.0, 0.594],
-    [0.436, 0.588],
-    [0.468, 0.525],
-    [0.408, 0.425],
-    [0.356, 0.322],
-    [0.312, 0.254],
-    [-0.312, 0.254],
-    [-0.356, 0.322],
-    [-0.408, 0.425],
-    [-0.468, 0.525],
+    [-0.422, 0.624],
+    [0.0, 0.630],
+    [0.422, 0.624],
+    [0.456, 0.556],
+    [0.398, 0.445],
+    [0.348, 0.330],
+    [0.304, 0.260],
+    [-0.304, 0.260],
+    [-0.348, 0.330],
+    [-0.398, 0.445],
+    [-0.456, 0.556],
   ];
 
   const backHalfW = (y: number): number => {
-    if (y > 0.59 || y < 0.254) return 0;
-    if (y >= 0.525) {
-      const t = (y - 0.525) / (0.59 - 0.525);
-      return THREE.MathUtils.lerp(0.462, 0.43, Math.pow(t, 1.15));
+    if (y > 0.626 || y < 0.260) return 0;
+    if (y >= 0.556) {
+      const t = (y - 0.556) / (0.626 - 0.556);
+      return THREE.MathUtils.lerp(0.450, 0.418, Math.pow(t, 1.12));
     }
-    if (y >= 0.322) {
-      const t = (y - 0.322) / (0.525 - 0.322);
-      return THREE.MathUtils.lerp(0.352, 0.462, Math.pow(t, 0.84)) - Math.sin(t * Math.PI) * 0.013;
+    if (y >= 0.330) {
+      const t = (y - 0.330) / (0.556 - 0.330);
+      return THREE.MathUtils.lerp(0.344, 0.450, Math.pow(t, 0.82)) - Math.sin(t * Math.PI) * 0.015;
     }
-    const t = (y - 0.254) / (0.322 - 0.254);
-    return THREE.MathUtils.lerp(0.308, 0.352, Math.pow(t, 0.85));
+    const t = (y - 0.260) / (0.330 - 0.260);
+    return THREE.MathUtils.lerp(0.300, 0.344, Math.pow(t, 0.85));
   };
 
-  // Recessed Matte-Black Radiator Cavity Backing (strictly inside the -0.092m bumper recess!)
+  // Recessed 3D Honeycomb Mesh Radiator Cavity Backing (strictly inside -0.098m bumper recess!)
   const bSegY = seg(64, density, 24);
   const bSegX = seg(96, density, 36);
   const backGeo = trackGeo(
@@ -1072,58 +1132,58 @@ export function buildGccCascadingGrilleAndFogs(
       bSegY,
       bSegX,
       (iy, ix) => {
-        const y = THREE.MathUtils.lerp(0.258, 0.586, iy / bSegY);
+        const y = THREE.MathUtils.lerp(0.264, 0.622, iy / bSegY);
         const hw = Math.max(0.02, backHalfW(y) - 0.004);
         const nx = (ix / bSegX - 0.5) * 2;
         const x = nx * hw;
-        return [x, y, evalFrontZAtXY(x, y, -0.044)];
+        return [x, y, evalFrontZAtXY(x, y, -0.048)];
       },
       false,
     ),
   );
-  g.add(new THREE.Mesh(backGeo, mats.deepBlack));
+  g.add(new THREE.Mesh(backGeo, mats.grilleMeshMat ?? mats.deepBlack));
 
-  // Outer Bright-Chrome Sculpted Hexagonal Cascading Bezel Ring (flush with painted bumper opening!)
-  const ringPts = [...perimeter, perimeter[0]].map(
+  // Bold Sculpted Outer Satin-Chrome Hexagonal Cascading Bezel Ring (ZERO duplicate-point spike!)
+  const ringPts = perimeter.map(
     ([px, py]) => new THREE.Vector3(px, py, evalFrontZAtXY(px, py, -0.002)),
   );
-  const frameCurve = new THREE.CatmullRomCurve3(ringPts, true, 'catmullrom', 0.16);
+  const frameCurve = new THREE.CatmullRomCurve3(ringPts, true, 'catmullrom', 0.14);
   g.add(
     new THREE.Mesh(
       trackGeo(
-        new THREE.TubeGeometry(frameCurve, seg(240, density, 88), 0.0115, seg(22, density, 10), true),
+        new THREE.TubeGeometry(frameCurve, seg(240, density, 88), 0.0145, seg(22, density, 10), true),
       ),
       mats.chrome,
     ),
   );
 
-  // Inner recessed dark-chrome shadow lip framing the horizontal slats
-  const innerRingPts = [...perimeter, perimeter[0]].map(
+  // Inner recessed gloss-black shadow surround framing the cascading bars
+  const innerRingPts = perimeter.map(
     ([px, py]) =>
       new THREE.Vector3(
-        px * 0.962,
-        0.424 + (py - 0.424) * 0.945,
-        evalFrontZAtXY(px * 0.962, py, -0.014),
+        px * 0.954,
+        0.445 + (py - 0.445) * 0.935,
+        evalFrontZAtXY(px * 0.954, py, -0.016),
       ),
   );
-  const innerFrameCurve = new THREE.CatmullRomCurve3(innerRingPts, true, 'catmullrom', 0.16);
+  const innerFrameCurve = new THREE.CatmullRomCurve3(innerRingPts, true, 'catmullrom', 0.14);
   g.add(
     new THREE.Mesh(
       trackGeo(
         new THREE.TubeGeometry(
           innerFrameCurve,
           seg(180, density, 64),
-          0.0058,
+          0.0072,
           seg(14, density, 8),
           true,
         ),
       ),
-      mats.darkChrome,
+      mats.glossBlack,
     ),
   );
 
-  // Authentic 2020 Hyundai Accent GCC 4 Horizontal Contoured 3D Chrome Wing Slats!
-  const slatHeights = [0.554, 0.484, 0.41, 0.332];
+  // Bold 2020 Hyundai Accent 4 Thick Contoured Dark-Chrome Horizontal Wing Slats (NOT thin white pinstripes!)
+  const slatHeights = [0.586, 0.506, 0.422, 0.340];
   const slatSegX = seg(120, density, 40);
   const slatSegP = seg(24, density, 10);
   for (let sIdx = 0; sIdx < slatHeights.length; sIdx++) {
@@ -1139,22 +1199,22 @@ export function buildGccCascadingGrilleAndFogs(
           const x = nx * hw;
           const smileY = sy + (1 - nx * nx) * 0.004;
           const theta = (ip / slatSegP) * Math.PI * 2;
-          const halfThickY = (isTopWing ? 0.0085 : 0.0058) * (1 - Math.abs(nx) * 0.14);
-          const halfDepthZ = 0.015;
+          const halfThickY = (isTopWing ? 0.011 : 0.0085) * (1 - Math.abs(nx) * 0.14);
+          const halfDepthZ = 0.018;
           const py = smileY + Math.sin(theta) * halfThickY;
-          const pz = evalFrontZAtXY(x, smileY, -0.022) + Math.cos(theta) * halfDepthZ;
+          const pz = evalFrontZAtXY(x, smileY, -0.024) + Math.cos(theta) * halfDepthZ;
           return [x, py, pz];
         },
         false,
       ),
     );
-    g.add(new THREE.Mesh(slatGeo, isTopWing ? mats.chrome : mats.darkChrome));
+    g.add(new THREE.Mesh(slatGeo, mats.darkChrome));
 
-    // Crisp bright-chrome leading edge highlight strip along each horizontal bar
+    // Subtle crisp bright-chrome leading accent fillet along upper brow bar & mid-bars
     const stripPts: THREE.Vector3[] = [];
     for (let k = 0; k <= 24; k++) {
       const nx = (k / 24 - 0.5) * 2;
-      const x = nx * (hw - 0.005);
+      const x = nx * (hw - 0.006);
       const smileY = sy + (1 - nx * nx) * 0.004;
       stripPts.push(new THREE.Vector3(x, smileY, evalFrontZAtXY(x, smileY, -0.008)));
     }
@@ -1164,63 +1224,34 @@ export function buildGccCascadingGrilleAndFogs(
           new THREE.TubeGeometry(
             new THREE.CatmullRomCurve3(stripPts),
             seg(72, density, 24),
-            isTopWing ? 0.0044 : 0.003,
+            isTopWing ? 0.0048 : 0.0024,
             seg(12, density, 6),
             false,
           ),
         ),
-        mats.chrome,
+        isTopWing ? mats.chrome : mats.darkChrome,
       ),
     );
   }
 
-  // Recessed matte-black vertical backing ribs tucked deep behind the horizontal slats
-  for (let k = -4; k <= 4; k++) {
-    const rx = k * 0.086;
-    const ribPts: THREE.Vector3[] = [];
-    for (let s = 0; s <= 12; s++) {
-      const y = THREE.MathUtils.lerp(0.268, 0.576, s / 12);
-      const hw = backHalfW(y) - 0.018;
-      if (Math.abs(rx) <= hw) {
-        ribPts.push(new THREE.Vector3(rx, y, evalFrontZAtXY(rx, y, -0.036)));
-      }
-    }
-    if (ribPts.length >= 2) {
-      g.add(
-        new THREE.Mesh(
-          trackGeo(
-            new THREE.TubeGeometry(
-              new THREE.CatmullRomCurve3(ribPts),
-              seg(20, density, 8),
-              0.0026,
-              seg(8, density, 5),
-              false,
-            ),
-          ),
-          mats.deepBlack,
-        ),
-      );
-    }
-  }
-
-  // Centered Gloss-Black Oval Emblem Housing + Bright-Chrome Hyundai H Badge
-  const embY = 0.488;
-  const embZ = evalFrontZAtXY(0, embY, -0.008);
-  const plinthGeo = trackGeo(new THREE.CylinderGeometry(0.078, 0.084, 0.022, seg(56, density, 24)));
+  // Centered Gloss-Black Oval Emblem Plinth + Sculpted Bright-Chrome Hyundai H Badge
+  const embY = 0.514;
+  const embZ = evalFrontZAtXY(0, embY, -0.006);
+  const plinthGeo = trackGeo(new THREE.CylinderGeometry(0.082, 0.088, 0.024, seg(56, density, 24)));
   plinthGeo.rotateX(Math.PI / 2);
   plinthGeo.scale(1.0, 0.54, 1.0);
   const plinth = new THREE.Mesh(plinthGeo, mats.glossBlack);
   plinth.position.set(0, embY, embZ - 0.003);
   g.add(plinth);
 
-  const emblem = createGccHyundaiEmblem(0.068, mats.chrome, trackGeo, density);
-  emblem.position.set(0, embY, embZ + 0.01);
+  const emblem = createGccHyundaiEmblem(0.070, mats.chrome, trackGeo, density);
+  emblem.position.set(0, embY, embZ + 0.011);
   g.add(emblem);
 
   // Sculpted beveled matte-black front license plate plinth
   const plateShape = new THREE.Shape();
-  const pw = 0.18;
-  const ph = 0.036;
+  const pw = 0.185;
+  const ph = 0.038;
   const pr = 0.007;
   plateShape.moveTo(-pw + pr, -ph);
   plateShape.lineTo(pw - pr, -ph);
@@ -1233,7 +1264,7 @@ export function buildGccCascadingGrilleAndFogs(
   plateShape.quadraticCurveTo(-pw, -ph, -pw + pr, -ph);
   const plateGeo = trackGeo(
     new THREE.ExtrudeGeometry(plateShape, {
-      depth: 0.014,
+      depth: 0.016,
       bevelEnabled: true,
       bevelThickness: 0.003,
       bevelSize: 0.003,
@@ -1242,10 +1273,10 @@ export function buildGccCascadingGrilleAndFogs(
   );
   plateGeo.center();
   const plate = new THREE.Mesh(plateGeo, mats.deepBlack);
-  plate.position.set(0, 0.34, evalFrontZAtXY(0, 0.34, -0.012));
+  plate.position.set(0, 0.352, evalFrontZAtXY(0, 0.352, -0.010));
   g.add(plate);
 
-  // Lower Chin Intake Opening + 2 Recessed Matte-Black Air-Dam Louvers
+  // Lower Chin Intake Opening + 2 Recessed Matte-Black Air-Dam Louvers + Lower Matte-Black Chin Splitter
   const cSegY = seg(24, density, 8);
   const cSegX = seg(84, density, 28);
   const chinGeo = trackGeo(
@@ -1253,21 +1284,21 @@ export function buildGccCascadingGrilleAndFogs(
       cSegY,
       cSegX,
       (iy, ix) => {
-        const y = THREE.MathUtils.lerp(0.194, 0.23, iy / cSegY);
-        const hw = THREE.MathUtils.lerp(0.395, 0.388, iy / cSegY);
+        const y = THREE.MathUtils.lerp(0.188, 0.234, iy / cSegY);
+        const hw = THREE.MathUtils.lerp(0.405, 0.396, iy / cSegY);
         const x = (ix / cSegX - 0.5) * 2 * hw;
-        return [x, y, evalFrontZAtXY(x, y, -0.034)];
+        return [x, y, evalFrontZAtXY(x, y, -0.036)];
       },
       false,
     ),
   );
   g.add(new THREE.Mesh(chinGeo, mats.deepBlack));
 
-  for (const ly of [0.204, 0.22]) {
+  for (const ly of [0.200, 0.218]) {
     const lPts: THREE.Vector3[] = [];
     for (let k = 0; k <= 18; k++) {
-      const x = THREE.MathUtils.lerp(-0.38, 0.38, k / 18);
-      lPts.push(new THREE.Vector3(x, ly, evalFrontZAtXY(x, ly, -0.02)));
+      const x = THREE.MathUtils.lerp(-0.392, 0.392, k / 18);
+      lPts.push(new THREE.Vector3(x, ly, evalFrontZAtXY(x, ly, -0.020)));
     }
     g.add(
       new THREE.Mesh(
@@ -1275,42 +1306,63 @@ export function buildGccCascadingGrilleAndFogs(
           new THREE.TubeGeometry(
             new THREE.CatmullRomCurve3(lPts),
             seg(56, density, 20),
-            0.003,
+            0.0036,
             seg(10, density, 6),
             false,
           ),
         ),
-        mats.deepBlack,
+        mats.glossBlack,
       ),
     );
   }
 
-  // Authentic Wide, Swept 2020 Hyundai Accent GCC Corner Fog Air-Curtain Housings + Boomerang Chrome Trim
+  // Subtle matte-black lower bumper chin spoiler lip running cleanly underneath front fascia
+  const lipPts: THREE.Vector3[] = [];
+  for (let k = 0; k <= 32; k++) {
+    const x = THREE.MathUtils.lerp(-0.62, 0.62, k / 32);
+    lipPts.push(new THREE.Vector3(x, 0.178, evalFrontZAtXY(x, 0.182, -0.004)));
+  }
+  g.add(
+    new THREE.Mesh(
+      trackGeo(
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(lipPts),
+          seg(72, density, 24),
+          0.008,
+          seg(10, density, 6),
+          false,
+        ),
+      ),
+      mats.deepBlack,
+    ),
+  );
+
+  // BOLD 2020 Hyundai Accent Triangular / Boomerang Corner Fog Air-Curtain Housings!
   const fogOuterRingGeo = trackGeo(
-    new THREE.TorusGeometry(0.03, 0.0052, seg(22, density, 10), seg(52, density, 24)),
+    new THREE.TorusGeometry(0.036, 0.006, seg(22, density, 10), seg(52, density, 24)),
   );
   const fogHousingGeo = trackGeo(
-    new THREE.CylinderGeometry(0.032, 0.034, 0.022, seg(40, density, 18)),
+    new THREE.CylinderGeometry(0.038, 0.042, 0.028, seg(40, density, 18)),
   );
   fogHousingGeo.rotateX(Math.PI / 2);
   const fogLampGeo = trackGeo(
-    new THREE.SphereGeometry(0.024, seg(34, density, 14), seg(26, density, 12)),
+    new THREE.SphereGeometry(0.029, seg(34, density, 14), seg(26, density, 12)),
   );
   const fSeg = seg(44, density, 14);
 
   for (const side of [1, -1] as const) {
-    // Deep matte-black recessed fog air-curtain cavity (100% inside sculpted bumper recess!)
+    // Deep matte-black recessed triangular air-curtain cavity spanning y = 0.224..0.438, ax = 0.422..0.688!
     const fogGeo = trackGeo(
       makeGridGeo(
         fSeg,
         fSeg,
         (iy, ix) => {
           const ty = iy / fSeg;
-          const y = THREE.MathUtils.lerp(0.242, 0.388, ty);
-          const minX = THREE.MathUtils.lerp(0.438, 0.512, Math.pow(ty, 0.85));
-          const maxX = THREE.MathUtils.lerp(0.596, 0.628, Math.sin(ty * Math.PI * 0.74));
+          const y = THREE.MathUtils.lerp(0.224, 0.438, ty);
+          const minX = THREE.MathUtils.lerp(0.424, 0.566, Math.pow(ty, 1.05));
+          const maxX = THREE.MathUtils.lerp(0.654, 0.686, Math.sin(ty * Math.PI * 0.72));
           const ax = THREE.MathUtils.lerp(minX, maxX, ix / fSeg);
-          const z = evalFrontZAtXY(ax, y, -0.042);
+          const z = evalFrontZAtXY(ax, y, -0.048);
           return [side * ax, y, z];
         },
         side < 0,
@@ -1318,25 +1370,45 @@ export function buildGccCascadingGrilleAndFogs(
     );
     g.add(new THREE.Mesh(fogGeo, mats.deepBlack));
 
-    // Sleek Swept Bright-Chrome Boomerang Accent framing lower-outer fog air-curtain seamlessly
+    // 2 Horizontal Matte-Black Aero Fin Blades cutting across the triangular fog intake
+    for (const fy of [0.275, 0.378]) {
+      const ty = THREE.MathUtils.clamp((fy - 0.224) / (0.438 - 0.224), 0, 1);
+      const minX = THREE.MathUtils.lerp(0.432, 0.568, Math.pow(ty, 1.05));
+      const maxX = THREE.MathUtils.lerp(0.648, 0.678, Math.sin(ty * Math.PI * 0.72));
+      const vanePts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 8; k++) {
+        const ax = THREE.MathUtils.lerp(minX, maxX, k / 8);
+        vanePts.push(new THREE.Vector3(side * ax, fy, evalFrontZAtXY(ax, fy, -0.032)));
+      }
+      g.add(
+        new THREE.Mesh(
+          trackGeo(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vanePts), 16, 0.0055, 8, false),
+          ),
+          mats.glossBlack,
+        ),
+      );
+    }
+
+    // Bold Swept Bright-Chrome Boomerang L-Trim framing the triangular air curtain sharply!
     const cBezelRaw: Array<[number, number]> = [
-      [0.445, 0.248],
-      [0.562, 0.252],
-      [0.62, 0.296],
-      [0.626, 0.352],
-      [0.602, 0.388],
-      [0.52, 0.386],
+      [0.426, 0.228],
+      [0.545, 0.226],
+      [0.648, 0.252],
+      [0.682, 0.332],
+      [0.668, 0.422],
+      [0.574, 0.434],
     ];
     const cBezelPts = cBezelRaw.map(
-      ([ax, ay]) => new THREE.Vector3(side * ax, ay, evalFrontZAtXY(ax, ay, -0.007)),
+      ([ax, ay]) => new THREE.Vector3(side * ax, ay, evalFrontZAtXY(ax, ay, -0.008)),
     );
     g.add(
       new THREE.Mesh(
         trackGeo(
           new THREE.TubeGeometry(
-            new THREE.CatmullRomCurve3(cBezelPts, false, 'catmullrom', 0.2),
+            new THREE.CatmullRomCurve3(cBezelPts, false, 'catmullrom', 0.16),
             seg(120, density, 40),
-            0.0062,
+            0.0072,
             seg(16, density, 8),
             false,
           ),
@@ -1345,22 +1417,22 @@ export function buildGccCascadingGrilleAndFogs(
       ),
     );
 
-    // Recessed Circular Projector Fog Lamp + Satin-Chrome Bezel Ring
-    const fogAx = 0.556;
-    const fogY = 0.318;
-    const fogZ = evalFrontZAtXY(fogAx, fogY, -0.02);
-    const fogHousing = new THREE.Mesh(fogHousingGeo, mats.deepBlack);
-    fogHousing.position.set(side * fogAx, fogY, fogZ - 0.008);
-    fogHousing.rotation.y = side * 0.4;
+    // Deeply Recessed Circular Projector Fog Lamp + Sculpted Chrome Bezel Collar
+    const fogAx = 0.562;
+    const fogY = 0.324;
+    const fogZ = evalFrontZAtXY(fogAx, fogY, -0.026);
+    const fogHousing = new THREE.Mesh(fogHousingGeo, mats.glossBlack);
+    fogHousing.position.set(side * fogAx, fogY, fogZ - 0.01);
+    fogHousing.rotation.y = side * 0.42;
     g.add(fogHousing);
 
     const fogRing = new THREE.Mesh(fogOuterRingGeo, mats.chrome);
-    fogRing.position.set(side * fogAx, fogY, fogZ + 0.002);
-    fogRing.rotation.y = side * 0.4;
+    fogRing.position.set(side * fogAx, fogY, fogZ + 0.003);
+    fogRing.rotation.y = side * 0.42;
     g.add(fogRing);
 
     const fogLamp = new THREE.Mesh(fogLampGeo, mats.projectorGlass);
-    fogLamp.scale.set(1, 1, 0.45);
+    fogLamp.scale.set(1, 1, 0.48);
     fogLamp.position.set(side * fogAx, fogY, fogZ);
     g.add(fogLamp);
   }
@@ -1369,8 +1441,8 @@ export function buildGccCascadingGrilleAndFogs(
 }
 
 // =============================================================================
-// 4. ICONIC 2020 HYUNDAI ACCENT SWEPT ALMOND / EAGLE-EYE PROJECTOR HEADLAMPS
-//    (100% flush ON the true exterior surface -> ZERO paint bleed-through, ZERO hood horns!)
+// 4. TALL, DEEPLY RECESSED ANGULAR 2020 HYUNDAI ACCENT POLYGONAL HEADLAMPS
+//    (True 3D optical buckets seated inside carved bumper/fender cavities!)
 // =============================================================================
 export function evalGccHeadlampPt(
   u: number,
@@ -1378,25 +1450,25 @@ export function evalGccHeadlampPt(
   side: 1 | -1,
   skinOffset: number,
 ): [number, number, number] {
-  const uSplit = 0.48;
+  const uSplit = 0.44;
   const sF = sampleGccBodyFast(Z_FRONT);
 
-  // Iconic 2020 Accent swept almond wedge — strictly bounded AT OR BELOW the hood/fender beltline!
+  // Tall, bold angular polygonal 2020 Hyundai Accent headlamp silhouette (0.14m tall at mid-corner!)
   let yBot: number;
   let yTop: number;
   if (u <= uSplit) {
     const t = u / uSplit;
-    // Sharp pointed inner tip meeting upper grille shoulder -> widens gently across rounded front corner
-    yBot = THREE.MathUtils.lerp(0.558, 0.518, Math.sin(t * Math.PI * 0.68));
-    // Strictly stays AT/BELOW sF.yBelt (0.618) so ZERO horn ever pokes above hood!
-    yTop = THREE.MathUtils.lerp(0.59, sF.yBelt - 0.002, Math.pow(t, 0.85));
+    // Tall angular inner edge meeting upper cascading grille -> drops cleanly into bold mid-bucket!
+    yBot = THREE.MathUtils.lerp(0.556, 0.506, Math.sin(t * Math.PI * 0.65));
+    // Crisp angled hood-brow top line meeting front fender crest cleanly
+    yTop = THREE.MathUtils.lerp(0.626, sF.yBelt - 0.003, Math.pow(t, 0.78));
   } else {
     const t = (u - uSplit) / (1 - uSplit);
-    const zCur = THREE.MathUtils.lerp(Z_FRONT, 1.68, Math.pow(t, 0.92));
+    const zCur = THREE.MathUtils.lerp(Z_FRONT, 1.63, Math.pow(t, 0.90));
     const sCur = sampleGccBodyFast(zCur);
-    // Sweeps sleekly up & back strictly inside the curved front fender contour!
-    yBot = THREE.MathUtils.lerp(0.518, sCur.yBelt - 0.022, Math.pow(t, 0.78));
-    yTop = THREE.MathUtils.lerp(sF.yBelt - 0.002, sCur.yBelt - 0.008, Math.pow(t, 0.88));
+    // Bold angular sweep tapering back into the front fender crest
+    yBot = THREE.MathUtils.lerp(0.506, sCur.yBelt - 0.022, Math.pow(t, 0.76));
+    yTop = THREE.MathUtils.lerp(sF.yBelt - 0.003, sCur.yBelt - 0.006, Math.pow(t, 0.85));
   }
   const y = THREE.MathUtils.lerp(yBot, yTop, v);
 
@@ -1408,16 +1480,16 @@ export function evalGccHeadlampPt(
   if (u <= uSplit) {
     const t = u / uSplit;
     const tyF = THREE.MathUtils.clamp((y - sF.yBot) / Math.max(0.08, sF.yBelt - sF.yBot), 0, 1);
-    const [edgeX] = evalGccFlank(Z_FRONT, tyF, 1);
-    ax = THREE.MathUtils.lerp(0.442, edgeX, t);
+    const [edgeX] = evalGccFlank(Z_FRONT, tyF, 1, false);
+    ax = THREE.MathUtils.lerp(0.432, edgeX, t);
     az = evalFrontZAtXY(ax, Math.min(y, sF.yBelt), 0);
-    nx = THREE.MathUtils.lerp(0.24, 0.72, t);
+    nx = THREE.MathUtils.lerp(0.22, 0.72, t);
     nz = THREE.MathUtils.lerp(0.97, 0.69, t);
   } else {
     const t = (u - uSplit) / (1 - uSplit);
-    const z = THREE.MathUtils.lerp(Z_FRONT, 1.68, Math.pow(t, 0.92));
+    const z = THREE.MathUtils.lerp(Z_FRONT, 1.63, Math.pow(t, 0.90));
     const s = sampleGccBodyFast(z);
-    const [fx, , fz] = evalGccFlankAtTrueY(z, Math.min(y, s.yBelt), 1);
+    const [fx, , fz] = evalGccFlankAtTrueY(z, Math.min(y, s.yBelt), 1, false);
     ax = fx;
     az = fz;
     nx = THREE.MathUtils.lerp(0.72, 0.98, t);
@@ -1452,49 +1524,61 @@ export function buildGccHeadlampAssembly(
   const segU = seg(110, density, 32);
   const segV = seg(52, density, 14);
 
-  // Dark smoked-black OEM internal headlamp housing sitting razor-flush (+0.0018m)
-  // -> 100% ZERO white car-paint show-through AND ZERO far-corner silhouette poke-out!
+  // Deeply recessed 3D smoked-black optical headlamp bucket (-0.016m deep, strictly in front of -0.044m/-0.052m sheetmetal cavity!)
   const bucketGeo = trackGeo(
     makeGridGeo(
       segU,
       segV,
-      (iu, iv) => evalGccHeadlampPt(iu / segU, iv / segV, side, 0.0018),
+      (iu, iv) => {
+        const u = iu / segU;
+        const v = iv / segV;
+        const bowl = Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
+        const depth = THREE.MathUtils.lerp(-0.001, -0.017, Math.pow(bowl, 0.65));
+        return evalGccHeadlampPt(u, v, side, depth);
+      },
       side > 0,
     ),
   );
   g.add(new THREE.Mesh(bucketGeo, mats.deepBlack));
 
-  // Crisp Glossy Dark-Black Perimeter Gasket Outline framing the swept almond lens cleanly (zero tip overshoot!)
-  const perimPts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 18; i++) {
-    const u = THREE.MathUtils.lerp(0.02, 0.98, i / 18);
-    const [px, py, pz] = evalGccHeadlampPt(u, 0.02, side, 0.003);
-    perimPts.push(new THREE.Vector3(px, py, pz));
+  // Crisp Matte-Black Perimeter Weatherstrip Gasket built from 3 CLEAN OPEN CURVES (ZERO closed-loop hairpin spike!)
+  const botGasketPts: THREE.Vector3[] = [];
+  const topGasketPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const u = THREE.MathUtils.lerp(0.01, 0.985, i / 20);
+    const [bx, by, bz] = evalGccHeadlampPt(u, 0.01, side, 0.0022);
+    botGasketPts.push(new THREE.Vector3(bx, by, bz));
+    const [tx, ty, tz] = evalGccHeadlampPt(u, 0.99, side, 0.0022);
+    topGasketPts.push(new THREE.Vector3(tx, ty, tz));
   }
-  for (let i = 18; i >= 0; i--) {
-    const u = THREE.MathUtils.lerp(0.02, 0.98, i / 18);
-    const [px, py, pz] = evalGccHeadlampPt(u, 0.98, side, 0.003);
-    perimPts.push(new THREE.Vector3(px, py, pz));
+  const innerGasketPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const v = THREE.MathUtils.lerp(0.01, 0.99, i / 10);
+    const [ix, iy, iz] = evalGccHeadlampPt(0.01, v, side, 0.0022);
+    innerGasketPts.push(new THREE.Vector3(ix, iy, iz));
   }
-  g.add(
-    new THREE.Mesh(
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3(perimPts, true, 'catmullrom', 0.08),
-          seg(110, density, 36),
-          0.0024,
-          seg(10, density, 6),
-          true,
+  for (const pts of [botGasketPts, topGasketPts, innerGasketPts]) {
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(pts, false),
+            seg(pts.length * 3, density, 16),
+            0.0042,
+            seg(10, density, 6),
+            false,
+          ),
         ),
+        mats.deepBlack,
       ),
-      mats.deepBlack,
-    ),
-  );
+    );
+  }
 
-  // Sleek Upper Chrome Eyebrow Wing sweeping gracefully inside the upper dark housing
+  // Sculpted Internal Chrome Divider & Upper Eyebrow Trim inside recessed housing
   const topPts: THREE.Vector3[] = [];
   for (let i = 0; i <= 24; i++) {
-    const [px, py, pz] = evalGccHeadlampPt(0.06 + (i / 24) * 0.84, 0.84, side, 0.0038);
+    const u = THREE.MathUtils.lerp(0.05, 0.90, i / 24);
+    const [px, py, pz] = evalGccHeadlampPt(u, 0.86, side, -0.010);
     topPts.push(new THREE.Vector3(px, py, pz));
   }
   g.add(
@@ -1503,7 +1587,7 @@ export function buildGccHeadlampAssembly(
         new THREE.TubeGeometry(
           new THREE.CatmullRomCurve3(topPts),
           seg(80, density, 28),
-          0.0034,
+          0.0048,
           seg(14, density, 6),
           false,
         ),
@@ -1512,13 +1596,13 @@ export function buildGccHeadlampAssembly(
     ),
   );
 
-  // Signature 2020 Hyundai Accent Swept Lower-to-Outer LED DRL Light Guide (clean glowing arc!)
+  // Signature 2020 Hyundai Accent Swept LED DRL Brow + Lower Hockey-Stick Light Guide (recessed behind clear lens!)
   const drlPts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    const u = THREE.MathUtils.lerp(0.05, 0.82, t);
-    const v = 0.14 + Math.pow(Math.max(0, t - 0.5) / 0.5, 1.45) * 0.34;
-    const [px, py, pz] = evalGccHeadlampPt(u, v, side, 0.0044);
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26;
+    const u = THREE.MathUtils.lerp(0.04, 0.86, t);
+    const v = 0.14 + Math.pow(Math.max(0, t - 0.45) / 0.55, 1.35) * 0.42;
+    const [px, py, pz] = evalGccHeadlampPt(u, v, side, -0.008);
     drlPts.push(new THREE.Vector3(px, py, pz));
   }
   g.add(
@@ -1527,7 +1611,7 @@ export function buildGccHeadlampAssembly(
         new THREE.TubeGeometry(
           new THREE.CatmullRomCurve3(drlPts),
           seg(96, density, 32),
-          0.0038,
+          0.0052,
           seg(14, density, 8),
           false,
         ),
@@ -1536,60 +1620,67 @@ export function buildGccHeadlampAssembly(
     ),
   );
 
-  // Prominent Bi-Function Projector Optic + Flattened Bright-Chrome Shroud (zero far-corner poke-out!)
-  const [projX, projY, projZ] = evalGccHeadlampPt(0.44, 0.52, side, 0.0044);
+  // Large 3D Recessed Bi-Function Projector Barrel + Stepped Bright-Chrome Shroud
+  const [projX, projY, projZ] = evalGccHeadlampPt(0.46, 0.52, side, -0.014);
+  const projBarrelGeo = trackGeo(new THREE.CylinderGeometry(0.042, 0.036, 0.036, seg(40, density, 20), 1, true));
+  projBarrelGeo.rotateX(Math.PI / 2);
+  const projBarrel = new THREE.Mesh(projBarrelGeo, mats.chrome);
+  projBarrel.position.set(projX, projY, projZ - 0.008);
+  projBarrel.rotation.y = side * 0.40;
+  g.add(projBarrel);
+
   const shroud = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.029, 0.0068, seg(22, density, 10), seg(48, density, 24))),
+    trackGeo(new THREE.TorusGeometry(0.040, 0.0085, seg(22, density, 10), seg(48, density, 24))),
     mats.chrome,
   );
-  shroud.scale.set(1, 1, 0.36);
-  shroud.position.set(projX, projY, projZ);
-  shroud.rotation.y = side * 0.46;
+  shroud.scale.set(1, 1, 0.48);
+  shroud.position.set(projX, projY, projZ + 0.004);
+  shroud.rotation.y = side * 0.40;
   g.add(shroud);
 
   const lensDome = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.022, seg(32, density, 16), seg(24, density, 12))),
+    trackGeo(new THREE.SphereGeometry(0.029, seg(32, density, 16), seg(24, density, 12))),
     mats.projectorBulb,
   );
-  lensDome.scale.set(1, 1, 0.32);
-  lensDome.position.set(projX, projY, projZ + 0.001);
+  lensDome.scale.set(1, 1, 0.46);
+  lensDome.position.set(projX, projY, projZ + 0.002);
   g.add(lensDome);
 
-  // Inner sculpted chrome high-beam reflector ring + dish
-  const [hiX, hiY, hiZ] = evalGccHeadlampPt(0.23, 0.52, side, 0.0042);
+  // Large Multi-Faceted Chrome High-Beam Reflector Bowl + Inner Chrome Bezel
+  const [hiX, hiY, hiZ] = evalGccHeadlampPt(0.20, 0.54, side, -0.016);
   const hiRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.02, 0.0046, seg(18, density, 8), seg(40, density, 20))),
+    trackGeo(new THREE.TorusGeometry(0.033, 0.0068, seg(18, density, 8), seg(40, density, 20))),
     mats.chrome,
   );
-  hiRing.scale.set(1, 1, 0.36);
-  hiRing.position.set(hiX, hiY, hiZ);
-  hiRing.rotation.y = side * 0.28;
+  hiRing.scale.set(1.06, 0.92, 0.45);
+  hiRing.position.set(hiX, hiY, hiZ + 0.004);
+  hiRing.rotation.y = side * 0.22;
   g.add(hiRing);
 
   const hiReflector = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.016, seg(28, density, 14), seg(20, density, 10))),
+    trackGeo(new THREE.SphereGeometry(0.030, seg(28, density, 14), seg(20, density, 10))),
     mats.chrome,
   );
-  hiReflector.scale.set(1.1, 0.85, 0.24);
-  hiReflector.position.set(hiX, hiY, hiZ - 0.001);
+  hiReflector.scale.set(1.04, 0.88, 0.32);
+  hiReflector.position.set(hiX, hiY, hiZ - 0.004);
   g.add(hiReflector);
 
-  // Crisp Amber Side Turn Signal Element nestled in outer swept fender corner
-  const [sigX, sigY, sigZ] = evalGccHeadlampPt(0.7, 0.54, side, 0.004);
+  // Outboard Swept Amber Turn-Signal Prism Reflector inside outer fender corner
+  const [sigX, sigY, sigZ] = evalGccHeadlampPt(0.74, 0.52, side, -0.009);
   const sigBulb = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.013, seg(20, density, 10), seg(16, density, 10))),
+    trackGeo(new THREE.SphereGeometry(0.018, seg(20, density, 10), seg(16, density, 10))),
     mats.amberTurn,
   );
-  sigBulb.scale.set(0.55, 0.8, 1.1);
+  sigBulb.scale.set(0.55, 0.85, 1.35);
   sigBulb.position.set(sigX, sigY, sigZ);
   g.add(sigBulb);
 
-  // Razor-Flush Crystal-Clear Outer Polycarbonate Lens Cover sealing cleanly over all optics
+  // Flush Crystal-Clear Outer Polycarbonate Lens Cover sealing cleanly flush with fender & hood
   const outerLensGeo = trackGeo(
     makeGridGeo(
       segU,
       segV,
-      (iu, iv) => evalGccHeadlampPt(iu / segU, iv / segV, side, 0.0062),
+      (iu, iv) => evalGccHeadlampPt(iu / segU, iv / segV, side, 0.0024),
       side > 0,
     ),
   );
@@ -1601,7 +1692,7 @@ export function buildGccHeadlampAssembly(
 }
 
 // =============================================================================
-// 5. FASTBACK GREENHOUSE WITH ROLLED ROOF CANTRAILS & DOUBLE-CURVED GLASS
+// 5. CRISP 4-DOOR SEDAN GREENHOUSE WITH FULL 360° BLACK RUBBER WINDOW TRIM
 // =============================================================================
 export function buildGccFixedGreenhouse(
   mats: {
@@ -1618,27 +1709,34 @@ export function buildGccFixedGreenhouse(
   const g = new THREE.Group();
   g.name = 'AccentGreenhouseRoofAssembly';
 
-  // Cambered Liquid Roof Dome with smooth rolled edges meeting the cantrails seamlessly!
+  const Z_GH_REAR = GCC_ACCENT_DIMS.trunkHingeZ; // -1.62
+  const Z_GH_FRONT = GCC_ACCENT_DIMS.hoodHingeZ; // +0.94
+  const Z_ROOF_REAR = -0.76;
+  const Z_ROOF_FRONT = 0.28;
+  const Z_DLO_REAR = -1.30;
+  const Z_DLO_FRONT = 0.76;
+
+  // Flatter, tighter 2020 Accent sedan roof panel rolling smoothly into cantrails
   const rSegZ = seg(120, density, 32);
   const rSegX = seg(110, density, 28);
   const evalRoof = (z: number, nx: number): [number, number, number] => {
     const gs = sampleGccGh(z);
     const absNx = Math.abs(nx);
-    const x = nx * (gs.hwTop - 0.012);
-    // Smooth elliptical crown rolling gently down at outer cantrail edges!
-    const y = gs.yTop + (1 - Math.pow(absNx, 1.88)) * gs.camber;
+    const x = nx * (gs.hwTop - 0.011);
+    const y = gs.yTop + (1 - Math.pow(absNx, 1.95)) * gs.camber;
     return [x, y, z];
   };
   const roofGeo = trackGeo(
     makeGridGeo(
       rSegZ,
       rSegX,
-      (iz, ix) => evalRoof(THREE.MathUtils.lerp(-0.92, 0.12, iz / rSegZ), (ix / rSegX - 0.5) * 2),
+      (iz, ix) =>
+        evalRoof(THREE.MathUtils.lerp(Z_ROOF_REAR, Z_ROOF_FRONT, iz / rSegZ), (ix / rSegX - 0.5) * 2),
       true,
       (iz, ix) =>
         analyticNormal(
           evalRoof,
-          THREE.MathUtils.lerp(-0.92, 0.12, iz / rSegZ),
+          THREE.MathUtils.lerp(Z_ROOF_REAR, Z_ROOF_FRONT, iz / rSegZ),
           (ix / rSegX - 0.5) * 2,
           0.005,
           0.008,
@@ -1651,7 +1749,31 @@ export function buildGccFixedGreenhouse(
   roofMesh.receiveShadow = true;
   g.add(roofMesh);
 
-  // Flush Tinted Power Sunroof Glass Panel
+  // Subtle recessed dark roof ditch moldings along left & right cantrail edges
+  for (const side of [1, -1] as const) {
+    const ditchPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const z = THREE.MathUtils.lerp(Z_ROOF_REAR - 0.04, Z_ROOF_FRONT + 0.04, i / 24);
+      const [rx, ry, rz] = evalRoof(z, side * 0.96);
+      ditchPts.push(new THREE.Vector3(rx, ry + 0.001, rz));
+    }
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(ditchPts),
+            seg(56, density, 20),
+            0.0055,
+            seg(10, density, 6),
+            false,
+          ),
+        ),
+        mats.deepBlack,
+      ),
+    );
+  }
+
+  // Flush Tinted Power Sunroof Glass Panel with crisp black seal
   const sSegZ = seg(36, density, 10);
   const sSegX = seg(48, density, 14);
   const sunGeo = trackGeo(
@@ -1659,11 +1781,11 @@ export function buildGccFixedGreenhouse(
       sSegZ,
       sSegX,
       (iz, ix) => {
-        const z = THREE.MathUtils.lerp(-0.42, 0.04, iz / sSegZ);
+        const z = THREE.MathUtils.lerp(-0.34, 0.14, iz / sSegZ);
         const gs = sampleGccGh(z);
         const nx = (ix / sSegX - 0.5) * 2 * 0.72;
-        const x = nx * (gs.hwTop - 0.012);
-        const y = gs.yTop + (1 - Math.pow(Math.abs(nx), 1.88)) * gs.camber + 0.0025;
+        const x = nx * (gs.hwTop - 0.011);
+        const y = gs.yTop + (1 - Math.pow(Math.abs(nx), 1.95)) * gs.camber + 0.0022;
         return [x, y, z];
       },
       true,
@@ -1671,24 +1793,23 @@ export function buildGccFixedGreenhouse(
   );
   g.add(new THREE.Mesh(sunGeo, mats.glossBlack));
 
-  // Double-Curved Flush Windshield
+  // Double-Curved Flush Windshield (z = 0.28..0.94)
+  const evalWindshield = (tz: number, nx: number, yOff = -0.004): [number, number, number] => {
+    const z = THREE.MathUtils.lerp(Z_ROOF_FRONT, Z_GH_FRONT, tz);
+    const gs = sampleGccGh(z);
+    const halfW = gs.hwTop - 0.042;
+    const x = nx * halfW;
+    const y = gs.yTop + (1 - nx * nx) * gs.camber + yOff;
+    const zWrap = z - nx * nx * 0.052 * Math.sin((0.25 + tz * 0.75) * Math.PI * 0.65);
+    return [x, y, zWrap];
+  };
   const wSegZ = seg(88, density, 24);
   const wSegX = seg(104, density, 28);
   const wsGeo = trackGeo(
     makeGridGeo(
       wSegZ,
       wSegX,
-      (iz, ix) => {
-        const tz = iz / wSegZ;
-        const z = THREE.MathUtils.lerp(0.12, 0.84, tz);
-        const gs = sampleGccGh(z);
-        const nx = (ix / wSegX - 0.5) * 2;
-        const halfW = gs.hwTop - 0.046;
-        const x = nx * halfW;
-        const y = gs.yTop + (1 - nx * nx) * gs.camber - 0.004;
-        const zWrap = z - nx * nx * 0.058 * Math.sin((0.25 + tz * 0.75) * Math.PI * 0.65);
-        return [x, y, zWrap];
-      },
+      (iz, ix) => evalWindshield(iz / wSegZ, (ix / wSegX - 0.5) * 2),
       true,
     ),
   );
@@ -1696,24 +1817,64 @@ export function buildGccFixedGreenhouse(
   wsMesh.renderOrder = 3;
   g.add(wsMesh);
 
-  // Double-Curved Flush Fastback Rear Glass
+  // Crisp Black Rubber / Frit Perimeter Frame around Windshield (top header + left/right A-pillar seals)
+  const wsTopPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 28; i++) {
+    const nx = (i / 28 - 0.5) * 2;
+    wsTopPts.push(new THREE.Vector3(...evalWindshield(0.0, nx, 0.001)));
+  }
+  g.add(
+    new THREE.Mesh(
+      trackGeo(
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(wsTopPts),
+          seg(64, density, 24),
+          0.0085,
+          seg(10, density, 6),
+          false,
+        ),
+      ),
+      mats.deepBlack,
+    ),
+  );
+  for (const side of [1, -1] as const) {
+    const wsSidePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) {
+      wsSidePts.push(new THREE.Vector3(...evalWindshield(i / 20, side * 0.99, 0.001)));
+    }
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(wsSidePts),
+            seg(44, density, 16),
+            0.0085,
+            seg(10, density, 6),
+            false,
+          ),
+        ),
+        mats.deepBlack,
+      ),
+    );
+  }
+
+  // Double-Curved Flush Sedan Rear Glass (z = -1.62..-0.76)
+  const evalRearGlass = (tz: number, nx: number, yOff = -0.003): [number, number, number] => {
+    const z = THREE.MathUtils.lerp(Z_GH_REAR, Z_ROOF_REAR, tz);
+    const gs = sampleGccGh(z);
+    const halfW = gs.hwTop - 0.046;
+    const x = nx * halfW;
+    const y = gs.yTop + (1 - nx * nx) * gs.camber + yOff;
+    const zWrap = z + nx * nx * 0.038 * Math.sin(tz * Math.PI);
+    return [x, y, zWrap];
+  };
   const rgSegZ = seg(92, density, 24);
   const rgSegX = seg(104, density, 28);
   const rearGlassGeo = trackGeo(
     makeGridGeo(
       rgSegZ,
       rgSegX,
-      (iz, ix) => {
-        const tz = iz / rgSegZ;
-        const z = THREE.MathUtils.lerp(-1.76, -0.92, tz);
-        const gs = sampleGccGh(z);
-        const nx = (ix / rgSegX - 0.5) * 2;
-        const halfW = gs.hwTop - 0.05;
-        const x = nx * halfW;
-        const y = gs.yTop + (1 - nx * nx) * gs.camber - 0.003;
-        const zWrap = z + nx * nx * 0.042 * Math.sin(tz * Math.PI);
-        return [x, y, zWrap];
-      },
+      (iz, ix) => evalRearGlass(iz / rgSegZ, (ix / rgSegX - 0.5) * 2),
       true,
     ),
   );
@@ -1721,41 +1882,61 @@ export function buildGccFixedGreenhouse(
   rgMesh.renderOrder = 3;
   g.add(rgMesh);
 
-  // Sleek recessed matte-black CHMSL housing + slim ruby-red LED strip flush against rear parcel shelf
+  // Full 360° Matte-Black Rubber Perimeter Seal around Rear Glass (bottom, top, left & right C-pillar seals)
+  for (const tzEdge of [0.0, 1.0]) {
+    const rgEdgePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 32; i++) {
+      const nx = (i / 32 - 0.5) * 2;
+      rgEdgePts.push(new THREE.Vector3(...evalRearGlass(tzEdge, nx, 0.002)));
+    }
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(rgEdgePts),
+            seg(72, density, 28),
+            0.0085,
+            seg(12, density, 6),
+            false,
+          ),
+        ),
+        mats.deepBlack,
+      ),
+    );
+  }
+  for (const side of [1, -1] as const) {
+    const rgSidePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) {
+      rgSidePts.push(new THREE.Vector3(...evalRearGlass(i / 20, side * 0.975, -0.003)));
+    }
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(rgSidePts),
+            seg(44, density, 16),
+            0.0062,
+            seg(10, density, 6),
+            false,
+          ),
+        ),
+        mats.deepBlack,
+      ),
+    );
+  }
+
+  // Sleek recessed matte-black CHMSL housing + slim ruby-red LED strip inside rear glass base
   const chmslHousing = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(0.24, 0.022, 0.045)),
     mats.deepBlack,
   );
-  chmslHousing.position.set(0, 1.055, -1.65);
+  chmslHousing.position.set(0, 1.072, -1.52);
   g.add(chmslHousing);
   const chmsl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.20, 0.01, 0.012)), mats.chmsl);
-  chmsl.position.set(0, 1.055, -1.674);
+  chmsl.position.set(0, 1.072, -1.544);
   g.add(chmsl);
 
-  const rearSealPts: THREE.Vector3[] = [];
-  for (let ix = 0; ix <= 32; ix++) {
-    const nx = (ix / 32 - 0.5) * 2;
-    const gs = sampleGccGh(-1.76);
-    const x = nx * (gs.hwTop - 0.036);
-    const y = gs.yTop + (1 - nx * nx) * gs.camber + 0.002;
-    rearSealPts.push(new THREE.Vector3(x, y, -1.76));
-  }
-  g.add(
-    new THREE.Mesh(
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3(rearSealPts),
-          seg(72, density, 28),
-          0.008,
-          seg(14, density, 6),
-          false,
-        ),
-      ),
-      mats.deepBlack,
-    ),
-  );
-
-  // Body-colored A-pillars, rolled cantrails, fastback C-pillars + Rear-door glass
+  // Body-colored A-pillars, rolled cantrails, crisp C-pillars + Rear-door glass + 360° black window sash trim
   const pSegZ = seg(210, density, 68);
   const pSegV = seg(44, density, 12);
   const rsgSegZ = seg(96, density, 28);
@@ -1779,21 +1960,21 @@ export function buildGccFixedGreenhouse(
         pSegZ,
         pSegV,
         (iz, iv) => {
-          const z = THREE.MathUtils.lerp(-1.76, 0.84, iz / pSegZ);
+          const z = THREE.MathUtils.lerp(Z_GH_REAR, Z_GH_FRONT, iz / pSegZ);
           const vMin = evalGccDloTopV(z);
           const v = THREE.MathUtils.lerp(vMin, 1.0, iv / pSegV);
           return evalGccGhSide(z, v, side, 0);
         },
         side < 0,
         (iz, iv) => {
-          const z = THREE.MathUtils.lerp(-1.76, 0.84, iz / pSegZ);
+          const z = THREE.MathUtils.lerp(Z_GH_REAR, Z_GH_FRONT, iz / pSegZ);
           const vMin = evalGccDloTopV(z);
           const v = THREE.MathUtils.lerp(vMin, 1.0, iv / pSegV);
           const n = analyticNormal(evalPillar, z, v, 0.006, 0.008, side > 0);
           return rollCantrail(v, n[0], n[1], n[2]);
         },
         (iz, iv, nx, ny, nz) => {
-          const z = THREE.MathUtils.lerp(-1.76, 0.84, iz / pSegZ);
+          const z = THREE.MathUtils.lerp(Z_GH_REAR, Z_GH_FRONT, iz / pSegZ);
           const v = THREE.MathUtils.lerp(evalGccDloTopV(z), 1.0, iv / pSegV);
           return rollCantrail(v, nx, ny, nz);
         },
@@ -1804,10 +1985,11 @@ export function buildGccFixedGreenhouse(
     pillarMesh.receiveShadow = true;
     g.add(pillarMesh);
 
+    // Bold matte-black rubber upper window arch weatherstrip framing the entire DLO!
     const archSealPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 52; i++) {
-      const z = THREE.MathUtils.lerp(-1.36, 0.68, i / 52);
-      const [px, py, pz] = evalGccGhSide(z, evalGccDloTopV(z), side, 0.002);
+    for (let i = 0; i <= 56; i++) {
+      const z = THREE.MathUtils.lerp(Z_DLO_REAR, Z_DLO_FRONT, i / 56);
+      const [px, py, pz] = evalGccGhSide(z, evalGccDloTopV(z), side, 0.001);
       archSealPts.push(new THREE.Vector3(px, py, pz));
     }
     g.add(
@@ -1815,9 +1997,31 @@ export function buildGccFixedGreenhouse(
         trackGeo(
           new THREE.TubeGeometry(
             new THREE.CatmullRomCurve3(archSealPts),
-            seg(120, density, 46),
-            0.0085,
+            seg(124, density, 48),
+            0.0115,
             seg(14, density, 6),
+            false,
+          ),
+        ),
+        mats.deepBlack,
+      ),
+    );
+
+    // Matte-black rubber lower window weatherstrip beneath the chrome beltline (rear door + quarter)
+    const lowerSealPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 28; i++) {
+      const z = THREE.MathUtils.lerp(Z_DLO_REAR - 0.02, GCC_ACCENT_DIMS.doorRearZ, i / 28);
+      const [px, py, pz] = evalGccGhSide(z, 0.0, side, 0.001);
+      lowerSealPts.push(new THREE.Vector3(px, py + 0.011, pz));
+    }
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(lowerSealPts),
+            seg(64, density, 24),
+            0.0085,
+            seg(12, density, 6),
             false,
           ),
         ),
@@ -1831,10 +2035,10 @@ export function buildGccFixedGreenhouse(
         rsgSegZ,
         rsgSegV,
         (iz, iv) => {
-          const z = THREE.MathUtils.lerp(-1.36, GCC_ACCENT_DIMS.doorRearZ, iz / rsgSegZ);
+          const z = THREE.MathUtils.lerp(Z_DLO_REAR, GCC_ACCENT_DIMS.doorRearZ, iz / rsgSegZ);
           const vMax = Math.max(0.005, evalGccDloTopV(z) + 0.015);
           const v = THREE.MathUtils.lerp(0.0, vMax, iv / rsgSegV);
-          return evalGccGhSide(z, v, side, 0.014);
+          return evalGccGhSide(z, v, side, 0.013);
         },
         side < 0,
       ),
@@ -1843,7 +2047,7 @@ export function buildGccFixedGreenhouse(
     rsg.renderOrder = 4;
     g.add(rsg);
 
-    // Prominent Opaque Jet-Black B-Pillar Sash Divider
+    // Prominent Opaque Gloss/Matte-Black B-Pillar Sash Divider centered over doorRearZ (-0.10)
     const bpSegZ = seg(24, density, 8);
     const bpSegV = seg(36, density, 12);
     const bPillarGeo = trackGeo(
@@ -1851,10 +2055,14 @@ export function buildGccFixedGreenhouse(
         bpSegZ,
         bpSegV,
         (iz, iv) => {
-          const z = THREE.MathUtils.lerp(-0.22, -0.06, iz / bpSegZ);
+          const z = THREE.MathUtils.lerp(
+            GCC_ACCENT_DIMS.doorRearZ - 0.08,
+            GCC_ACCENT_DIMS.doorRearZ + 0.075,
+            iz / bpSegZ,
+          );
           const vMax = evalGccDloTopV(z) + 0.015;
           const v = THREE.MathUtils.lerp(0.0, vMax, iv / bpSegV);
-          return evalGccGhSide(z, v, side, 0.003);
+          return evalGccGhSide(z, v, side, 0.0025);
         },
         side < 0,
       ),
@@ -1869,23 +2077,41 @@ export function buildGccFixedGreenhouse(
         cdSegZ,
         cdSegV,
         (iz, iv) => {
-          const z = THREE.MathUtils.lerp(-1.02, -0.96, iz / cdSegZ);
+          const z = THREE.MathUtils.lerp(-0.98, -0.92, iz / cdSegZ);
           const vMax = evalGccDloTopV(z) + 0.014;
           const v = THREE.MathUtils.lerp(0.0, vMax, iv / cdSegV);
-          return evalGccGhSide(z, v, side, 0.003);
+          return evalGccGhSide(z, v, side, 0.0025);
         },
         side < 0,
       ),
     );
     g.add(new THREE.Mesh(cDivGeo, mats.deepBlack));
 
+    // Signature Gloss-Black Rear Quarter Window Finisher Triangle at rear DLO tip
+    const cqSegZ = seg(14, density, 5);
+    const cqSegV = seg(20, density, 6);
+    const cQtrFinGeo = trackGeo(
+      makeGridGeo(
+        cqSegZ,
+        cqSegV,
+        (iz, iv) => {
+          const z = THREE.MathUtils.lerp(Z_DLO_REAR, Z_DLO_REAR + 0.11, iz / cqSegZ);
+          const vMax = Math.max(0.006, evalGccDloTopV(z) + 0.012);
+          const v = THREE.MathUtils.lerp(0.0, vMax, iv / cqSegV);
+          return evalGccGhSide(z, v, side, 0.003);
+        },
+        side < 0,
+      ),
+    );
+    g.add(new THREE.Mesh(cQtrFinGeo, mats.glossBlack));
+
     // Rear Portion of Bright Chrome Lower Window Beltline Molding with smooth rear crescent upturn
     const rearChromePts: THREE.Vector3[] = [];
     for (let i = 0; i <= 28; i++) {
-      const z = THREE.MathUtils.lerp(-1.38, GCC_ACCENT_DIMS.doorRearZ, i / 28);
-      const kick = i < 7 ? Math.pow(1 - i / 7, 1.55) * 0.055 : 0;
-      const [px, py, pz] = evalGccGhSide(z, kick, side, 0.001);
-      rearChromePts.push(new THREE.Vector3(px, py + 0.004, pz));
+      const z = THREE.MathUtils.lerp(Z_DLO_REAR - 0.02, GCC_ACCENT_DIMS.doorRearZ, i / 28);
+      const kick = i < 7 ? Math.pow(1 - i / 7, 1.55) * 0.052 : 0;
+      const [px, py, pz] = evalGccGhSide(z, kick, side, 0.0);
+      rearChromePts.push(new THREE.Vector3(px, py + 0.003, pz));
     }
     g.add(
       new THREE.Mesh(
@@ -1903,7 +2129,7 @@ export function buildGccFixedGreenhouse(
     );
   }
 
-  // Sculpted Painted Roof Shark-Fin Antenna
+  // Sculpted Painted Roof Shark-Fin Antenna positioned cleanly near rear roof header
   const finShape = new THREE.Shape();
   finShape.moveTo(0, 0);
   finShape.quadraticCurveTo(0.055, 0.052, 0.135, 0.064);
@@ -1922,8 +2148,8 @@ export function buildGccFixedGreenhouse(
   finGeo.center();
   finGeo.rotateY(Math.PI / 2);
   const fin = new THREE.Mesh(finGeo, mats.paint);
-  fin.position.set(0, 1.438, -0.78);
-  fin.rotation.x = 0.12;
+  fin.position.set(0, 1.434, -0.62);
+  fin.rotation.x = 0.08;
   g.add(fin);
 
   return g;
@@ -1941,10 +2167,10 @@ export function createGccFrontDoorGlassGeometry(
     segU,
     segV,
     (iz, iv) => {
-      const z = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorRearZ, 0.68, iz / segU);
+      const z = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorRearZ, 0.76, iz / segU);
       const vMax = Math.max(0.005, evalGccDloTopV(z) + 0.015);
       const v = THREE.MathUtils.lerp(0.0, vMax, iv / segV);
-      const [x, y, gz] = evalGccGhSide(z, v, side, 0.014);
+      const [x, y, gz] = evalGccGhSide(z, v, side, 0.013);
       return [x - ox, y - oy, gz - oz];
     },
     side < 0,
@@ -1959,9 +2185,9 @@ export function createGccFrontDoorChromeBeltGeometry(
   const [ox, oy, oz] = originOffset;
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= 24; i++) {
-    const z = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorRearZ, 0.7, i / 24);
-    const [px, py, pz] = evalGccGhSide(z, 0, side, 0.001);
-    pts.push(new THREE.Vector3(px - ox, py + 0.004 - oy, pz - oz));
+    const z = THREE.MathUtils.lerp(GCC_ACCENT_DIMS.doorRearZ, 0.78, i / 24);
+    const [px, py, pz] = evalGccGhSide(z, 0, side, 0.0);
+    pts.push(new THREE.Vector3(px - ox, py + 0.003 - oy, pz - oz));
   }
   return new THREE.TubeGeometry(
     new THREE.CatmullRomCurve3(pts),
@@ -1973,43 +2199,69 @@ export function createGccFrontDoorChromeBeltGeometry(
 }
 
 // =============================================================================
-// 6. ARTICULATED TRUNK DECKLID + FIXED REAR QUARTER CAPS + DETACHABLE REAR BUMPER
+// 6. ARTICULATED TRUNK DECKLID + FIXED REAR QUARTER CAPS + STEPPED REAR BUMPER
 // =============================================================================
-function evalTrunkDeckPoint(tzRaw: number, nxRaw: number): [number, number, number] {
+export function evalTrunkDeckPoint(tzRaw: number, nxRaw: number): [number, number, number] {
   const tz = tzRaw <= 0 ? 0 : tzRaw >= 1 ? 1 : tzRaw;
   const nx = nxRaw <= -1 ? -1 : nxRaw >= 1 ? 1 : nxRaw;
   const z = THREE.MathUtils.lerp(Z_REAR, GCC_ACCENT_DIMS.trunkHingeZ, tz);
   const s = sampleGccBody(z);
-  const [edgeX, edgeY, edgeZ] = evalGccFlank(z, 1.0, 1);
+  const [edgeX, edgeY, edgeZ] = evalGccFlank(z, 1.0, 1, false);
   const absNx = Math.abs(nx);
   const x = nx * edgeX;
 
   const rearLip = evalRearSurfacePoint(nx, 1.0);
-  const ducktail = Math.exp(-(((tz - 0.14) / 0.19) ** 2)) * 0.022 * (1 - absNx * absNx * 0.62);
+  // Subtle crisp integrated rear decklid ducktail spoiler lip
+  const ducktail = Math.exp(-(((tz - 0.12) / 0.17) ** 2)) * 0.024 * (1 - absNx * absNx * 0.58);
   const crown = (1 - Math.pow(absNx, 1.95)) * (s.yCrown - edgeY);
   const yBase = edgeY + crown + ducktail;
-  const y = THREE.MathUtils.lerp(rearLip.y, yBase, THREE.MathUtils.smoothstep(tz, 0, 0.24));
+  const y = THREE.MathUtils.lerp(rearLip.y, yBase, THREE.MathUtils.smoothstep(tz, 0, 0.22));
 
   const zBlend = rearCornerBlend(absNx);
   const zwBase = THREE.MathUtils.lerp(z, edgeZ, zBlend);
-  const zw = THREE.MathUtils.lerp(rearLip.z, zwBase, THREE.MathUtils.smoothstep(tz, 0, 0.24));
+  const zw = THREE.MathUtils.lerp(rearLip.z, zwBase, THREE.MathUtils.smoothstep(tz, 0, 0.22));
   return [x, y, zw];
 }
 
 export function evalRearFasciaSculpted(nx: number, ty: number): [number, number, number] {
   const base = evalRearSurfacePoint(nx, ty);
   let { x, y, z } = base;
-  if (y >= 0.61 && y <= 0.87 && Math.abs(x) <= 0.39) {
-    const tH = THREE.MathUtils.clamp((y - 0.63) / (0.85 - 0.63), 0, 1);
-    const hw = THREE.MathUtils.lerp(0.245, 0.355, tH);
-    const dIn = Math.min(hw - Math.abs(x), y - 0.63, 0.85 - y);
+  const ax = Math.abs(x);
+
+  // Deep crisp trapezoidal trunk license plate recess trough
+  if (y >= 0.60 && y <= 0.855 && ax <= 0.375) {
+    const tH = THREE.MathUtils.clamp((y - 0.615) / (0.84 - 0.615), 0, 1);
+    const hw = THREE.MathUtils.lerp(0.242, 0.348, tH);
+    const dIn = Math.min(hw - ax, y - 0.615, 0.84 - y);
     if (dIn > 0) {
-      z += THREE.MathUtils.smoothstep(dIn, 0, 0.03) * 0.054;
+      z += THREE.MathUtils.smoothstep(dIn, 0, 0.026) * 0.058;
     }
   }
-  // Taper horizontal bumper crease smoothly to 0 before |nx|=1 so rear corner matches rearFlank with 0.0mm step!
-  const cornerFade = 1 - THREE.MathUtils.smoothstep(Math.abs(nx), 0.72, 0.96);
-  z -= Math.exp(-(((y - 0.58) / 0.024) ** 2)) * 0.015 * cornerFade;
+
+  // Deeply carved recessed 2-piece wrap-around tail-lamp cavities (seats tail lamps FLUSH inside sheetmetal!)
+  if (y >= 0.755 && y <= 0.955 && ax >= 0.31) {
+    const tLat = THREE.MathUtils.clamp((ax - 0.32) / Math.max(0.18, base.edgeX - 0.32), 0, 1);
+    const tlBot = THREE.MathUtils.lerp(0.818, 0.764, Math.pow(tLat, 0.82));
+    const tlTop = THREE.MathUtils.lerp(0.922, 0.946, tLat);
+    const dTl = Math.min(ax - 0.32, y - tlBot, tlTop - y);
+    if (dTl > 0) {
+      const cornerFadeTl = 1 - THREE.MathUtils.smoothstep(Math.abs(nx), 0.92, 1.0);
+      z += THREE.MathUtils.smoothstep(dTl, 0, 0.022) * 0.036 * cornerFadeTl;
+    }
+  }
+
+  // Crisp horizontal stepped bumper shelf crease & sculpted vertical rear-bumper corner cheek creases
+  const cornerFade = 1 - THREE.MathUtils.smoothstep(Math.abs(nx), 0.78, 0.98);
+  z -= Math.exp(-(((y - 0.565) / 0.022) ** 2)) * 0.018 * cornerFade;
+
+  // Vertical outer bumper corner crease lines (signature 2020 Hyundai Accent rear bumper sculpture)
+  if (y >= 0.33 && y <= 0.66 && ax >= 0.48 && ax <= 0.74) {
+    const vMask =
+      THREE.MathUtils.smoothstep(y, 0.33, 0.41) * (1 - THREE.MathUtils.smoothstep(y, 0.58, 0.66));
+    const cheekCrease = Math.exp(-(((ax - 0.61) / 0.032) ** 2)) * 0.014 * vMask * cornerFade;
+    z -= cheekCrease;
+  }
+
   return [x, y, z];
 }
 
@@ -2213,25 +2465,27 @@ export function buildGccRearBumperAssembly(
   lowerMesh.receiveShadow = true;
   g.add(lowerMesh);
 
-  // Deep Matte-Black Lower Rear Diffuser Valance
-  const dSegY = seg(32, density, 10);
-  const dSegX = seg(120, density, 48);
+  // Integrated Seamless Full-Width Matte-Black Lower Rear Diffuser Valance (zero white corner gaps!)
+  const dSegY = seg(36, density, 12);
+  const dSegX = seg(128, density, 48);
   const diffuserGeo = trackGeo(
     makeGridGeo(
       dSegY,
       dSegX,
       (iy, ix) => {
-        const ty = THREE.MathUtils.lerp(0.0, 0.21, iy / dSegY);
-        const nx = (ix / dSegX - 0.5) * 2 * 0.96;
+        const uX = (ix / dSegX - 0.5) * 2;
+        const tyMax = THREE.MathUtils.lerp(0.245, 0.168, Math.pow(Math.abs(uX), 2.2));
+        const ty = THREE.MathUtils.lerp(0.0, tyMax, iy / dSegY);
+        const nx = uX * 1.0;
         const p = evalRearSurfacePoint(nx, ty);
-        return [p.x, p.y, p.z - 0.008];
+        return [p.x, p.y, p.z - 0.009];
       },
       true,
     ),
   );
   g.add(new THREE.Mesh(diffuserGeo, mats.deepBlack));
 
-  // Side lower rear diffuser corner wrap
+  // Side lower rear diffuser corner wraps curving seamlessly from rear diffuser edge toward rear wheel arch
   const sdSegZ = seg(32, density, 10);
   const sdSegV = seg(18, density, 6);
   for (const side of [1, -1] as const) {
@@ -2240,10 +2494,11 @@ export function buildGccRearBumperAssembly(
         sdSegZ,
         sdSegV,
         (iz, iv) => {
-          const z = THREE.MathUtils.lerp(Z_REAR, -1.78, iz / sdSegZ);
-          const v = THREE.MathUtils.lerp(0.0, 0.16 * (1 - (iz / sdSegZ) * 0.72), iv / sdSegV);
-          const [fx, fy, fz] = evalGccFlank(z, v, side);
-          return [fx + side * 0.003, fy, fz];
+          const t = iz / sdSegZ;
+          const z = THREE.MathUtils.lerp(Z_REAR, -1.76, t);
+          const v = THREE.MathUtils.lerp(0.0, 0.168 * (1 - t * 0.72), iv / sdSegV);
+          const [fx, fy, fz] = evalGccFlank(z, v, side, false);
+          return [fx + side * 0.0042, fy, fz];
         },
         side < 0,
       ),
@@ -2251,27 +2506,22 @@ export function buildGccRearBumperAssembly(
     g.add(new THREE.Mesh(sideDiffGeo, mats.deepBlack));
   }
 
-  // Continuous Bright-Chrome Double-Bracket / U-Wing Diffuser Molding
-  const uWingPts: Array<[number, number]> = [
-    [-0.68, 0.376],
-    [-0.68, 0.316],
-    [-0.42, 0.316],
-    [-0.33, 0.372],
-    [0.0, 0.376],
-    [0.33, 0.372],
-    [0.42, 0.316],
-    [0.68, 0.316],
-    [0.68, 0.376],
-  ];
-  const uWing3D = uWingPts.map(([px, py]) => new THREE.Vector3(px, py, evalRearZAtXY(px, py, -0.015)));
+  // Sleek Recessed Horizontal Chrome Accent Trim Strip seated FLUSH along upper diffuser edge (zero floating bent wire!)
+  const trimPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 32; i++) {
+    const uX = (i / 32 - 0.5) * 2;
+    const px = uX * 0.44;
+    const py = 0.366 - Math.abs(uX) * 0.008;
+    trimPts.push(new THREE.Vector3(px, py, evalRearZAtXY(px, py, -0.011)));
+  }
   g.add(
     new THREE.Mesh(
       trackGeo(
         new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3(uWing3D, false, 'catmullrom', 0.14),
-          seg(180, density, 76),
-          0.0085,
-          seg(16, density, 8),
+          new THREE.CatmullRomCurve3(trimPts),
+          seg(72, density, 28),
+          0.0058,
+          seg(12, density, 6),
           false,
         ),
       ),
@@ -2279,59 +2529,68 @@ export function buildGccRearBumperAssembly(
     ),
   );
 
-  // Beveled rounded ruby-red reflectors (no raw boxes!)
+  // Integrated Matte-Black Corner Reflector Housings + Flush Ruby-Red Lower Bumper Reflectors
+  const housingShape = new THREE.Shape();
+  housingShape.moveTo(-0.128, -0.032);
+  housingShape.lineTo(0.118, -0.022);
+  housingShape.lineTo(0.132, 0.024);
+  housingShape.lineTo(-0.112, 0.032);
+  housingShape.closePath();
+  const housingGeo = trackGeo(
+    new THREE.ExtrudeGeometry(housingShape, {
+      depth: 0.014,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 3,
+    }),
+  );
+  housingGeo.center();
+
   const refShape = new THREE.Shape();
-  refShape.moveTo(-0.104, -0.015);
-  refShape.lineTo(0.104, -0.015);
-  refShape.quadraticCurveTo(0.11, -0.015, 0.11, -0.008);
-  refShape.lineTo(0.11, 0.008);
-  refShape.quadraticCurveTo(0.11, 0.015, 0.104, 0.015);
-  refShape.lineTo(-0.104, 0.015);
-  refShape.quadraticCurveTo(-0.11, 0.015, -0.11, 0.008);
-  refShape.lineTo(-0.11, -0.008);
-  refShape.quadraticCurveTo(-0.11, -0.015, -0.104, -0.015);
+  refShape.moveTo(-0.102, -0.013);
+  refShape.lineTo(0.102, -0.013);
+  refShape.quadraticCurveTo(0.108, -0.013, 0.108, -0.007);
+  refShape.lineTo(0.108, 0.007);
+  refShape.quadraticCurveTo(0.108, 0.013, 0.102, 0.013);
+  refShape.lineTo(-0.102, 0.013);
+  refShape.quadraticCurveTo(-0.108, 0.013, -0.108, 0.007);
+  refShape.lineTo(-0.108, -0.007);
+  refShape.quadraticCurveTo(-0.108, -0.013, -0.102, -0.013);
   const refGeo = trackGeo(
     new THREE.ExtrudeGeometry(refShape, {
-      depth: 0.009,
+      depth: 0.008,
       bevelEnabled: true,
-      bevelThickness: 0.003,
-      bevelSize: 0.003,
+      bevelThickness: 0.0025,
+      bevelSize: 0.0025,
       bevelSegments: 3,
     }),
   );
   refGeo.center();
 
   for (const side of [1, -1] as const) {
-    const topPts = [
-      new THREE.Vector3(side * 0.4, 0.376, evalRearZAtXY(side * 0.4, 0.376, -0.015)),
-      new THREE.Vector3(side * 0.68, 0.376, evalRearZAtXY(side * 0.68, 0.376, -0.015)),
-    ];
-    g.add(
-      new THREE.Mesh(
-        trackGeo(
-          new THREE.TubeGeometry(
-            new THREE.CatmullRomCurve3(topPts),
-            seg(32, density, 12),
-            0.008,
-            seg(14, density, 6),
-            false,
-          ),
-        ),
-        mats.chrome,
-      ),
-    );
+    const rx = side * 0.535;
+    const ry = 0.362;
+    const rz = evalRearZAtXY(rx, ry, -0.003);
+
+    const housingMesh = new THREE.Mesh(housingGeo, mats.deepBlack);
+    housingMesh.position.set(rx, ry, rz + 0.005);
+    housingMesh.rotation.y = side * -0.28;
+    housingMesh.scale.x = side;
+    g.add(housingMesh);
 
     const refMesh = new THREE.Mesh(refGeo, mats.reflectorRed);
-    refMesh.position.set(side * 0.55, 0.346, evalRearZAtXY(side * 0.55, 0.346, -0.012));
-    refMesh.rotation.y = side * -0.22;
+    refMesh.position.set(rx, ry, rz - 0.002);
+    refMesh.rotation.y = side * -0.28;
     g.add(refMesh);
   }
 
-  const finGeo = trackGeo(new THREE.CapsuleGeometry(0.007, 0.056, 6, 12));
-  finGeo.scale(1, 1, 1.8);
-  for (const fx of [-0.24, -0.08, 0.08, 0.24]) {
+  // Clean vertical matte/gloss-black lower diffuser aero strakes seated flush in lower valance
+  const finGeo = trackGeo(new THREE.CapsuleGeometry(0.0065, 0.064, 6, 12));
+  finGeo.scale(0.85, 1, 1.9);
+  for (const fx of [-0.26, -0.09, 0.09, 0.26]) {
     const fin = new THREE.Mesh(finGeo, mats.glossBlack);
-    fin.position.set(fx, 0.3, evalRearZAtXY(fx, 0.3, -0.012));
+    fin.position.set(fx, 0.298, evalRearZAtXY(fx, 0.298, -0.012));
     g.add(fin);
   }
 
@@ -2339,7 +2598,7 @@ export function buildGccRearBumperAssembly(
 }
 
 // =============================================================================
-// 7. 2-PIECE WRAP-AROUND RUBY-RED LED TAIL LAMPS
+// 7. DEEP 3D SCULPTED WRAP-AROUND RUBY-RED LED TAIL LAMPS (CARVED CAVITY FIT)
 // =============================================================================
 function evalGccTailPt(
   u: number,
@@ -2350,22 +2609,22 @@ function evalGccTailPt(
   const sRear = sampleGccBodyFast(Z_REAR);
   if (u <= 0.56) {
     const t = u / 0.56;
-    const yBot = THREE.MathUtils.lerp(0.818, 0.764, Math.pow(t, 0.85));
-    const yTop = THREE.MathUtils.lerp(0.902, 0.924, t);
+    const yBot = THREE.MathUtils.lerp(0.818, 0.764, Math.pow(t, 0.82));
+    const yTop = THREE.MathUtils.lerp(0.920, 0.944, t);
     const y = THREE.MathUtils.lerp(yBot, yTop, v);
     const tyR = THREE.MathUtils.clamp((y - sRear.yBot) / Math.max(0.08, sRear.yBelt - sRear.yBot), 0, 1);
-    const [edgeX] = evalGccFlank(Z_REAR, tyR, 1);
-    const ax = THREE.MathUtils.lerp(0.335, edgeX, t);
+    const [edgeX] = evalGccFlank(Z_REAR, tyR, 1, false);
+    const ax = THREE.MathUtils.lerp(0.325, edgeX, t);
     const z = evalRearZAtXY(ax, y, -offset);
     return [side * (ax + offset * 0.35 * t), y, z];
   }
   const t = (u - 0.56) / 0.44;
-  const z = THREE.MathUtils.lerp(Z_REAR, -1.64, t);
-  const yBot = THREE.MathUtils.lerp(0.764, 0.912, Math.pow(t, 0.8));
-  const yTop = THREE.MathUtils.lerp(0.924, 0.932, t);
+  const z = THREE.MathUtils.lerp(Z_REAR, -1.66, t);
+  const yBot = THREE.MathUtils.lerp(0.764, 0.908, Math.pow(t, 0.78));
+  const yTop = THREE.MathUtils.lerp(0.944, 0.954, t);
   const y = THREE.MathUtils.lerp(yBot, yTop, v);
-  const [fx, , fz] = evalGccFlankAtTrueY(z, Math.min(y, sampleGccBodyFast(z).yBelt), 1);
-  return [side * (fx + offset * THREE.MathUtils.lerp(0.35, 0.88, t)), y, fz - offset * (1 - t * 0.75)];
+  const [fx, , fz] = evalGccFlankAtTrueY(z, Math.min(y, sampleGccBodyFast(z).yBelt), 1, false);
+  return [side * (fx + offset * THREE.MathUtils.lerp(0.35, 0.92, t)), y, fz - offset * (1 - t * 0.78)];
 }
 
 export function buildGccTailLampSegment(
@@ -2394,29 +2653,78 @@ export function buildGccTailLampSegment(
     return [x - ox, y - oy, z - oz];
   };
 
+  // Deeply recessed smoked-black optical housing seated inside the carved rear fascia cavity
   g.add(
     new THREE.Mesh(
-      trackGeo(makeGridGeo(segU, segV, (iu, iv) => evalOffset(iu, iv, segV, 0.004), side < 0)),
+      trackGeo(makeGridGeo(segU, segV, (iu, iv) => evalOffset(iu, iv, segV, -0.022), side < 0)),
       mats.deepBlack,
     ),
   );
 
+  // Crisp matte-black perimeter rubber gasket framing top & bottom (and end caps) of the tail lamp
+  for (const vEdge of [0.0, 1.0]) {
+    const rimPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const u = THREE.MathUtils.lerp(u0, u1, i / 20);
+      const [px, py, pz] = evalGccTailPt(u, vEdge, side, 0.0028);
+      rimPts.push(new THREE.Vector3(px - ox, py - oy, pz - oz));
+    }
+    g.add(
+      new THREE.Mesh(
+        trackGeo(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(rimPts),
+            seg(36, density, 14),
+            0.0046,
+            seg(8, density, 5),
+            false,
+          ),
+        ),
+        mats.deepBlack,
+      ),
+    );
+  }
+  for (const uCap of [u0, u1]) {
+    if (uCap <= 0.001 || uCap >= 0.999) {
+      const capPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const [px, py, pz] = evalGccTailPt(uCap, i / 10, side, 0.0028);
+        capPts.push(new THREE.Vector3(px - ox, py - oy, pz - oz));
+      }
+      g.add(
+        new THREE.Mesh(
+          trackGeo(
+            new THREE.TubeGeometry(
+              new THREE.CatmullRomCurve3(capPts),
+              seg(18, density, 8),
+              0.0046,
+              seg(8, density, 5),
+              false,
+            ),
+          ),
+          mats.deepBlack,
+        ),
+      );
+    }
+  }
+
+  // Deep ruby-crimson glossy outer lens seated flush with trunk & quarter panel sheetmetal
   g.add(
     new THREE.Mesh(
-      trackGeo(makeGridGeo(segU, segV, (iu, iv) => evalOffset(iu, iv, segV, 0.011), side < 0)),
+      trackGeo(makeGridGeo(segU, segV, (iu, iv) => evalOffset(iu, iv, segV, 0.0032), side < 0)),
       mats.tailRed,
     ),
   );
 
-  // Signature 3 Angled Chevron / C-Blade LED Light Guides matching real 2020 Accent GCC tail lamps!
-  const bStart = Math.max(u0 + 0.015, 0.05);
-  const bEnd = Math.min(u1 - 0.015, 0.92);
+  // Signature 2020 Hyundai Accent 3D Glowing Red C-Signature & Chevron LED Light Blades
+  const bStart = Math.max(u0 + 0.012, 0.04);
+  const bEnd = Math.min(u1 - 0.012, 0.92);
   if (bEnd > bStart + 0.02) {
-    for (const vLine of [0.80, 0.56]) {
+    for (const vLine of [0.82, 0.56]) {
       const bladePts: THREE.Vector3[] = [];
       for (let i = 0; i <= 18; i++) {
         const u = THREE.MathUtils.lerp(bStart, bEnd, i / 18);
-        const [px, py, pz] = evalGccTailPt(u, vLine, side, 0.0138);
+        const [px, py, pz] = evalGccTailPt(u, vLine, side, 0.0054);
         bladePts.push(new THREE.Vector3(px - ox, py - oy, pz - oz));
       }
       g.add(
@@ -2425,7 +2733,7 @@ export function buildGccTailLampSegment(
             new THREE.TubeGeometry(
               new THREE.CatmullRomCurve3(bladePts),
               seg(48, density, 18),
-              0.0052,
+              0.0056,
               seg(12, density, 6),
               false,
             ),
@@ -2435,19 +2743,19 @@ export function buildGccTailLampSegment(
       );
     }
 
-    // 3 sleek forward-leaning diagonal LED light blades inside the ruby-red wrap-around housing
+    // 3 sleek forward-leaning 3D LED chevron light blades
     for (const uCenter of [0.22, 0.45, 0.68]) {
       if (uCenter >= u0 + 0.03 && uCenter <= u1 - 0.03) {
         const chevPts: THREE.Vector3[] = [];
         for (let k = 0; k <= 6; k++) {
           const t = k / 6;
           const u = uCenter + (t - 0.5) * 0.048;
-          const v = THREE.MathUtils.lerp(0.56, 0.80, t);
+          const v = THREE.MathUtils.lerp(0.56, 0.82, t);
           const [px, py, pz] = evalGccTailPt(
             THREE.MathUtils.clamp(u, u0 + 0.01, u1 - 0.01),
             v,
             side,
-            0.0139,
+            0.0058,
           );
           chevPts.push(new THREE.Vector3(px - ox, py - oy, pz - oz));
         }
@@ -2457,7 +2765,7 @@ export function buildGccTailLampSegment(
               new THREE.TubeGeometry(
                 new THREE.CatmullRomCurve3(chevPts),
                 seg(24, density, 10),
-                0.004,
+                0.0044,
                 seg(10, density, 6),
                 false,
               ),
@@ -2469,8 +2777,9 @@ export function buildGccTailLampSegment(
     }
   }
 
-  const rStart = Math.max(u0 + 0.01, 0.06);
-  const rEnd = Math.min(u1 - 0.01, 0.5);
+  // Crisp clear-crystal reverse-lamp inset on inner lower lamp section
+  const rStart = Math.max(u0 + 0.012, 0.06);
+  const rEnd = Math.min(u1 - 0.012, 0.46);
   if (rEnd > rStart + 0.02) {
     const rU = seg(32, density, 10);
     const rV = seg(14, density, 5);
@@ -2482,8 +2791,8 @@ export function buildGccTailLampSegment(
             rV,
             (iu, iv) => {
               const u = THREE.MathUtils.lerp(rStart, rEnd, iu / rU);
-              const v = 0.08 + (iv / rV) * 0.28;
-              const [x, y, z] = evalGccTailPt(u, v, side, 0.0135);
+              const v = 0.10 + (iv / rV) * 0.28;
+              const [x, y, z] = evalGccTailPt(u, v, side, 0.0052);
               return [x - ox, y - oy, z - oz];
             },
             side < 0,
@@ -2494,8 +2803,9 @@ export function buildGccTailLampSegment(
     );
   }
 
-  const aStart = Math.max(u0 + 0.01, 0.52);
-  const aEnd = Math.min(u1 - 0.01, 0.72);
+  // Subtle slim smoked-amber turn-signal chamber tucked cleanly inside lower outer lens (NO giant yellow triangle!)
+  const aStart = Math.max(u0 + 0.012, 0.54);
+  const aEnd = Math.min(u1 - 0.012, 0.72);
   if (aEnd > aStart + 0.02) {
     const aU = seg(24, density, 8);
     const aV = seg(12, density, 4);
@@ -2507,8 +2817,8 @@ export function buildGccTailLampSegment(
             aV,
             (iu, iv) => {
               const u = THREE.MathUtils.lerp(aStart, aEnd, iu / aU);
-              const v = 0.14 + (iv / aV) * 0.24;
-              const [x, y, z] = evalGccTailPt(u, v, side, 0.013);
+              const v = 0.16 + (iv / aV) * 0.18;
+              const [x, y, z] = evalGccTailPt(u, v, side, 0.0048);
               return [x - ox, y - oy, z - oz];
             },
             side < 0,
@@ -2523,11 +2833,12 @@ export function buildGccTailLampSegment(
 }
 
 // =============================================================================
-// 8. ULTRA-HIGH-RES 16" DUAL-TONE SPLIT-5-SPOKE TURBINE WHEELS (ROUNDED TIRES)
+// 8. ULTRA-HIGH-RES 16" DUAL-TONE SPLIT-5-SPOKE TURBINE WHEELS (MOLDED TIRES)
 // =============================================================================
 export function buildGcc16InchTurbineWheelSpinGroup(
   mats: {
     tireRubber: THREE.Material;
+    tireSidewall?: THREE.Material;
     alloySilver: THREE.Material;
     gunmetalAlloy?: THREE.Material;
     deepBlack: THREE.Material;
@@ -2548,17 +2859,17 @@ export function buildGcc16InchTurbineWheelSpinGroup(
   // High-resolution smooth Spline-interpolated 195/55 R16 tire sidewall & crown profile!
   const rawTirePts: THREE.Vector2[] = [
     new THREE.Vector2(rRim - 0.006, -halfW * 0.86),
-    new THREE.Vector2(rRim + 0.016, -halfW * 0.99),
-    new THREE.Vector2(rRim + 0.054, -halfW * 1.04),
-    new THREE.Vector2(R - 0.022, -halfW * 0.96),
-    new THREE.Vector2(R - 0.004, -halfW * 0.82),
+    new THREE.Vector2(rRim + 0.016, -halfW * 1.0),
+    new THREE.Vector2(rRim + 0.056, -halfW * 1.05),
+    new THREE.Vector2(R - 0.022, -halfW * 0.97),
+    new THREE.Vector2(R - 0.004, -halfW * 0.83),
     new THREE.Vector2(R + 0.002, -halfW * 0.42),
     new THREE.Vector2(R + 0.003, 0),
     new THREE.Vector2(R + 0.002, halfW * 0.42),
-    new THREE.Vector2(R - 0.004, halfW * 0.82),
-    new THREE.Vector2(R - 0.022, halfW * 0.96),
-    new THREE.Vector2(rRim + 0.054, halfW * 1.04),
-    new THREE.Vector2(rRim + 0.016, halfW * 0.99),
+    new THREE.Vector2(R - 0.004, halfW * 0.83),
+    new THREE.Vector2(R - 0.022, halfW * 0.97),
+    new THREE.Vector2(rRim + 0.056, halfW * 1.05),
+    new THREE.Vector2(rRim + 0.016, halfW * 1.0),
     new THREE.Vector2(rRim - 0.006, halfW * 0.86),
   ];
   const tireSpline = new THREE.SplineCurve(rawTirePts);
@@ -2569,6 +2880,15 @@ export function buildGcc16InchTurbineWheelSpinGroup(
   tireMesh.castShadow = true;
   tireMesh.receiveShadow = true;
   wheel.add(tireMesh);
+
+  // Molded concentric rubber tire sidewall ring detail on outer face (gives crisp vulcanized rubber realism)
+  const swRingGeo = trackGeo(
+    new THREE.RingGeometry(rRim + 0.005, R - 0.016, seg(80, density, 36), 1),
+  );
+  swRingGeo.rotateY(side > 0 ? Math.PI / 2 : -Math.PI / 2);
+  const swRing = new THREE.Mesh(swRingGeo, mats.tireSidewall ?? mats.tireRubber);
+  swRing.position.x = side * (halfW * 1.032);
+  wheel.add(swRing);
 
   // Smooth deep-black inner rim barrel
   const barrelPts: THREE.Vector2[] = [
@@ -2586,15 +2906,15 @@ export function buildGcc16InchTurbineWheelSpinGroup(
 
   // Mirror-machined outer rim flange ring
   const lipRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(rRim - 0.004, 0.0075, seg(22, density, 10), seg(96, density, 44))),
+    trackGeo(new THREE.TorusGeometry(rRim - 0.004, 0.008, seg(22, density, 10), seg(96, density, 44))),
     mats.alloySilver,
   );
   lipRing.rotation.y = Math.PI / 2;
-  lipRing.position.x = side * (halfW * 0.84);
+  lipRing.position.x = side * (halfW * 0.85);
   wheel.add(lipRing);
 
   // 5 Directional Split-5-Spoke Diamond-Cut Silver + Dark Gunmetal Turbine Blades (beveled!)
-  const faceX = side * (halfW * 0.74);
+  const faceX = side * (halfW * 0.75);
   const spinDir = side > 0 ? 1 : -1;
   const cSegs = seg(24, density, 10);
 
@@ -2681,7 +3001,7 @@ export function buildGcc16InchTurbineWheelSpinGroup(
   const capGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.026, 0.008, seg(44, density, 22)));
   capGeo.rotateZ(Math.PI / 2);
   const cap = new THREE.Mesh(capGeo, mats.alloySilver);
-  cap.position.x = side * (halfW * 0.74);
+  cap.position.x = side * (halfW * 0.75);
   wheel.add(cap);
 
   const lugGeo = trackGeo(new THREE.CylinderGeometry(0.006, 0.006, 0.016, seg(16, density, 8)));
@@ -2689,14 +3009,14 @@ export function buildGcc16InchTurbineWheelSpinGroup(
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const lug = new THREE.Mesh(lugGeo, mats.chrome);
-    lug.position.set(side * (halfW * 0.66), Math.sin(a) * 0.033, Math.cos(a) * 0.033);
+    lug.position.set(side * (halfW * 0.67), Math.sin(a) * 0.033, Math.cos(a) * 0.033);
     wheel.add(lug);
   }
 
   const rotorGeo = trackGeo(
     isFront
-      ? new THREE.CylinderGeometry(0.145, 0.145, 0.018, seg(64, density, 32))
-      : new THREE.CylinderGeometry(0.122, 0.124, 0.048, seg(56, density, 28)),
+      ? new THREE.CylinderGeometry(0.148, 0.148, 0.018, seg(64, density, 32))
+      : new THREE.CylinderGeometry(0.124, 0.126, 0.048, seg(56, density, 28)),
   );
   rotorGeo.rotateZ(Math.PI / 2);
   const rotor = new THREE.Mesh(rotorGeo, mats.brakeSteel);
