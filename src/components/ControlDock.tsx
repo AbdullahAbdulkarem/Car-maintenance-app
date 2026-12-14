@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import {
+  Box,
   ChevronDown,
   ChevronUp,
   Grid2x2,
   Layers,
   MapPin,
+  RotateCw,
   ScanEye,
   Settings,
   Upload,
@@ -27,9 +29,11 @@ import {
 } from '../domain/interactiveComponents';
 import { ResolvedQualityTier } from '../domain/performanceProfile';
 
+export type StudioViewMode = 'studio-3d' | 'exterior-360' | 'engine-3d' | 'custom-glb';
 type DockTab = 'explore' | 'engine' | 'finish' | 'cabin';
 
 interface ControlDockProps {
+  viewMode: StudioViewMode;
   state: VehicleInteractiveState;
   resolvedQuality: ResolvedQualityTier;
   customSummary: CustomModelSummary | null;
@@ -39,6 +43,7 @@ interface ControlDockProps {
   collapsed: boolean;
   rightDrawerOpen?: boolean;
   onSetCollapsed: (collapsed: boolean) => void;
+  onSelectViewMode: (mode: 'studio-3d' | 'exterior-360' | 'engine-3d') => void;
   onUpdateState: (patch: Partial<VehicleInteractiveState>) => void;
   onSelectCamera: (preset: CameraPresetId) => void;
   onInspectPart: (partId: InteractivePartId, actuate?: boolean) => void;
@@ -53,14 +58,15 @@ const ENGINE_INTERNAL_PARTS = getInteractivePartsByCategory('engine-internal');
 const ENGINE_PARTS = getInteractivePartsByCategory('engine');
 const CABIN_PARTS = getInteractivePartsByCategory('cabin');
 
-const TABS: Array<{ id: DockTab; label: string }> = [
+const TABS: Array<{ id: DockTab; label: string; exteriorLabel?: string }> = [
   { id: 'explore', label: 'Explore' },
   { id: 'engine', label: 'Engine' },
   { id: 'finish', label: 'Finish' },
-  { id: 'cabin', label: 'Cabin' },
+  { id: 'cabin', label: 'Cabin', exteriorLabel: 'Specs' },
 ];
 
 export function ControlDock({
+  viewMode,
   state,
   resolvedQuality,
   customSummary,
@@ -70,10 +76,10 @@ export function ControlDock({
   collapsed,
   rightDrawerOpen = false,
   onSetCollapsed,
+  onSelectViewMode,
   onUpdateState,
   onSelectCamera,
   onInspectPart,
-  onSwitchChassisMode,
   onOpenImportDrawer,
   onOpenSettings,
   hasAppUpdateReady = false,
@@ -83,6 +89,11 @@ export function ControlDock({
   const dragStartYRef = useRef<number | null>(null);
   const dragMovedRef = useRef(false);
 
+  const isStudio3D = viewMode === 'studio-3d';
+  const isExterior360 = viewMode === 'exterior-360';
+  const isEngine3D = viewMode === 'engine-3d';
+  const isCustomGlbMode = viewMode === 'custom-glb';
+  const isFullCar3D = isStudio3D || isCustomGlbMode;
   const isCarExploded = state.starkExplode > 0.5;
   const isEngineExploded = state.engineExplode > 0.5;
   const isXrayActive = state.bodyXray > 0.12;
@@ -95,12 +106,17 @@ export function ControlDock({
     setActiveTab(tabId);
     if (!isNonVehicleAsset) {
       if (tabId === 'engine') {
+        if (isExterior360) {
+          onSelectViewMode('engine-3d');
+        }
         onUpdateState({
           hoodOpen: true,
-          ...(!hasArticulatedHood && state.bodyXray < 0.75 ? { bodyXray: 0.85 } : {}),
+          ...(isCustomGlbMode && !hasArticulatedHood && state.bodyXray < 0.75
+            ? { bodyXray: 0.85 }
+            : {}),
         });
         onSelectCamera('engine-bay');
-      } else if (tabId === 'cabin') {
+      } else if (tabId === 'cabin' && isFullCar3D) {
         onUpdateState({
           doorsOpen: true,
           ...(customSummary !== null &&
@@ -123,7 +139,10 @@ export function ControlDock({
   };
 
   const handleToggleEngineTeardown = () => {
-    if (isEngineExploded) {
+    if (isExterior360) {
+      onSelectViewMode('engine-3d');
+    }
+    if (isEngineExploded && !isExterior360) {
       onUpdateState({ engineExplode: 0 });
       onSelectCamera('engine-bay');
     } else {
@@ -131,7 +150,7 @@ export function ControlDock({
       onUpdateState({
         hoodOpen: true,
         engineCoverRemoved: true,
-        bodyXray: Math.max(state.bodyXray, 0.88),
+        ...(isCustomGlbMode ? { bodyXray: Math.max(state.bodyXray, 0.88) } : {}),
         engineExplode: 1,
         engineRunning: autoLiveMotion,
         engineRpmTarget: autoLiveMotion ? 1400 : 0,
@@ -202,30 +221,58 @@ export function ControlDock({
             }}
             aria-expanded="false"
             aria-label="Open studio controls"
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-white/70"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-white/70"
           >
             <ChevronUp className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
             <span className="whitespace-nowrap">Controls</span>
           </button>
 
-          {!isNonVehicleAsset && (
+          {isExterior360 ? (
             <>
               <span className="h-4 w-px bg-white/10" aria-hidden="true" />
               <button
                 type="button"
-                data-testid="quick-xray-btn"
-                onClick={handleToggleQuickXray}
-                aria-pressed={isXrayActive}
-                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
-                  isXrayActive
-                    ? 'bg-[#002C5F] text-white'
-                    : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white'
-                }`}
+                data-testid="quick-studio-3d-btn"
+                onClick={() => onSelectViewMode('studio-3d')}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#002C5F] px-3.5 text-xs font-medium text-white transition-colors hover:bg-[#003b7e] focus-visible:outline-2 focus-visible:outline-white/70"
               >
-                <ScanEye className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="whitespace-nowrap">X-Ray</span>
+                <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="whitespace-nowrap">3D Model</span>
               </button>
             </>
+          ) : isEngine3D ? (
+            <>
+              <span className="h-4 w-px bg-white/10" aria-hidden="true" />
+              <button
+                type="button"
+                data-testid="quick-studio-3d-btn"
+                onClick={() => onSelectViewMode('studio-3d')}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-neutral-200 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-white/70"
+              >
+                <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="whitespace-nowrap">Full 3D Car</span>
+              </button>
+            </>
+          ) : (
+            !isNonVehicleAsset && (
+              <>
+                <span className="h-4 w-px bg-white/10" aria-hidden="true" />
+                <button
+                  type="button"
+                  data-testid="quick-xray-btn"
+                  onClick={handleToggleQuickXray}
+                  aria-pressed={isXrayActive}
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
+                    isXrayActive
+                      ? 'bg-[#002C5F] text-white'
+                      : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  <ScanEye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="whitespace-nowrap">X-Ray</span>
+                </button>
+              </>
+            )
           )}
 
           {onOpenImportDrawer && (
@@ -235,7 +282,7 @@ export function ControlDock({
                 type="button"
                 data-testid="quick-upload-glb-btn"
                 onClick={onOpenImportDrawer}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-white/70"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-white/70"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="whitespace-nowrap">.GLB</span>
@@ -249,7 +296,7 @@ export function ControlDock({
             data-testid="open-settings-btn"
             onClick={onOpenSettings}
             aria-label="Open studio settings"
-            className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
               hasAppUpdateReady
                 ? 'bg-white/12 text-white'
                 : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white'
@@ -309,6 +356,7 @@ export function ControlDock({
           >
             {TABS.map((tab) => {
               const selected = activeTab === tab.id;
+              const label = !isFullCar3D && tab.exteriorLabel ? tab.exteriorLabel : tab.label;
               return (
                 <button
                   key={tab.id}
@@ -321,7 +369,7 @@ export function ControlDock({
                     selected ? 'text-white' : 'text-neutral-400 hover:text-neutral-100'
                   }`}
                 >
-                  {tab.label}
+                  {label}
                   {selected && (
                     <span
                       className="absolute inset-x-2 -bottom-[6px] h-[2px] bg-white"
@@ -366,117 +414,252 @@ export function ControlDock({
 
         {/* Scrollable Sheet Content */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4 sm:py-3">
-          {/* TAB 1: EXPLORE (Body X-Ray, Explode, Cutaway & Panels) */}
+          {/* TAB 1: EXPLORE (Mode-Aware: Photorealistic 360° Exterior, 3D Engine Bay, or Custom .GLB Rig) */}
           {activeTab === 'explore' && (
             <div className="flex flex-col gap-3">
-              {/* Precision Sliders Row: Body X-Ray + Explode View + Live 3D Section Cut */}
-              <div
-                className={
-                  isNonVehicleAsset
-                    ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5'
-                    : 'grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-4'
-                }
-              >
-                {!isNonVehicleAsset && (
+              {/* Precision 3D Sliders Row (active in full 3D Model & Custom .GLB Rig modes) */}
+              {isFullCar3D && (
+                <div
+                  className={
+                    isNonVehicleAsset
+                      ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5'
+                      : 'grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-4'
+                  }
+                >
+                  {!isNonVehicleAsset && (
+                    <div className="flex items-center gap-2.5">
+                      <label
+                        htmlFor="body-xray-slider"
+                        className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
+                      >
+                        Body X-Ray
+                      </label>
+                      <input
+                        id="body-xray-slider"
+                        data-testid="body-xray-slider"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={Math.round(state.bodyXray * 100)}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) / 100;
+                          onUpdateState({
+                            bodyXray: v,
+                            ...(v > 0.35 ? { hoodOpen: true } : {}),
+                          });
+                        }}
+                        className="studio-slider min-w-0 flex-1"
+                      />
+                      <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                        {Math.round(state.bodyXray * 100)}%
+                      </span>
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-2.5">
                     <label
-                      htmlFor="body-xray-slider"
+                      htmlFor="car-explode-slider"
                       className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
                     >
-                      Body X-Ray
+                      Explode
                     </label>
                     <input
-                      id="body-xray-slider"
-                      data-testid="body-xray-slider"
+                      id="car-explode-slider"
+                      data-testid="car-explode-slider"
                       type="range"
                       min={0}
                       max={100}
                       step={1}
-                      value={Math.round(state.bodyXray * 100)}
+                      value={Math.round(state.starkExplode * 100)}
                       onChange={(e) => {
                         const v = Number(e.target.value) / 100;
                         onUpdateState({
-                          bodyXray: v,
-                          ...(v > 0.35 ? { hoodOpen: true } : {}),
+                          starkExplode: v,
+                          ...(v > 0.1 && !isNonVehicleAsset ? { hoodOpen: true } : {}),
                         });
                       }}
                       className="studio-slider min-w-0 flex-1"
                     />
                     <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
-                      {Math.round(state.bodyXray * 100)}%
+                      {Math.round(state.starkExplode * 100)}%
                     </span>
                   </div>
-                )}
 
-                <div className="flex items-center gap-2.5">
-                  <label
-                    htmlFor="car-explode-slider"
-                    className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
-                  >
-                    Explode
-                  </label>
-                  <input
-                    id="car-explode-slider"
-                    data-testid="car-explode-slider"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={Math.round(state.starkExplode * 100)}
-                    onChange={(e) => {
-                      const v = Number(e.target.value) / 100;
-                      onUpdateState({
-                        starkExplode: v,
-                        ...(v > 0.1 && !isNonVehicleAsset ? { hoodOpen: true } : {}),
-                      });
-                    }}
-                    className="studio-slider min-w-0 flex-1"
-                  />
-                  <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
-                    {Math.round(state.starkExplode * 100)}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="section-cut-slider"
+                      className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
+                    >
+                      Section Cut
+                    </label>
+                    <input
+                      id="section-cut-slider"
+                      data-testid="section-cut-slider"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(state.sectionCut * 100)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value) / 100;
+                        onUpdateState({ sectionCut: v });
+                      }}
+                      className="studio-slider min-w-0 flex-1"
+                    />
+                    <button
+                      type="button"
+                      data-testid="section-axis-toggle"
+                      onClick={() =>
+                        onUpdateState({
+                          sectionAxis: state.sectionAxis === 'z' ? 'y' : 'z',
+                          ...(state.sectionCut < 0.05 ? { sectionCut: 0.42 } : {}),
+                        })
+                      }
+                      title="Switch section slice plane axis"
+                      className="min-h-[28px] shrink-0 rounded border border-white/14 bg-white/[0.05] px-1.5 font-[family-name:var(--font-mono)] text-[10px] font-medium text-neutral-200 hover:border-white/30 hover:text-white"
+                    >
+                      {state.sectionAxis === 'z' ? 'F→R' : 'TOP'}
+                    </button>
+                  </div>
                 </div>
+              )}
 
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="section-cut-slider"
-                    className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
-                  >
-                    Section Cut
-                  </label>
-                  <input
-                    id="section-cut-slider"
-                    data-testid="section-cut-slider"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={Math.round(state.sectionCut * 100)}
-                    onChange={(e) => {
-                      const v = Number(e.target.value) / 100;
-                      onUpdateState({ sectionCut: v });
-                    }}
-                    className="studio-slider min-w-0 flex-1"
-                  />
-                  <button
-                    type="button"
-                    data-testid="section-axis-toggle"
-                    onClick={() =>
-                      onUpdateState({
-                        sectionAxis: state.sectionAxis === 'z' ? 'y' : 'z',
-                        ...(state.sectionCut < 0.05 ? { sectionCut: 0.42 } : {}),
-                      })
-                    }
-                    title="Switch section slice plane axis"
-                    className="min-h-[28px] shrink-0 rounded border border-white/14 bg-white/[0.05] px-1.5 font-[family-name:var(--font-mono)] text-[10px] font-medium text-neutral-200 hover:border-white/30 hover:text-white"
-                  >
-                    {state.sectionAxis === 'z' ? 'F→R' : 'TOP'}
-                  </button>
+              {isEngine3D && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-5">
+                  <div className="flex items-center gap-2.5">
+                    <label
+                      htmlFor="engine-explore-explode-slider"
+                      className="w-[88px] shrink-0 text-xs font-medium text-neutral-300"
+                    >
+                      1.6L Explode
+                    </label>
+                    <input
+                      id="engine-explore-explode-slider"
+                      data-testid="car-explode-slider"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(state.engineExplode * 100)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value) / 100;
+                        onUpdateState({
+                          engineExplode: v,
+                          ...(v > 0.05 ? { hoodOpen: true, engineCoverRemoved: true } : {}),
+                        });
+                      }}
+                      className="studio-slider min-w-0 flex-1"
+                    />
+                    <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                      {Math.round(state.engineExplode * 100)}%
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="section-cut-slider"
+                      className="w-[74px] shrink-0 text-xs font-medium text-neutral-300"
+                    >
+                      Section Cut
+                    </label>
+                    <input
+                      id="section-cut-slider"
+                      data-testid="section-cut-slider"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(state.sectionCut * 100)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value) / 100;
+                        onUpdateState({ sectionCut: v });
+                      }}
+                      className="studio-slider min-w-0 flex-1"
+                    />
+                    <button
+                      type="button"
+                      data-testid="section-axis-toggle"
+                      onClick={() =>
+                        onUpdateState({
+                          sectionAxis: state.sectionAxis === 'z' ? 'y' : 'z',
+                          ...(state.sectionCut < 0.05 ? { sectionCut: 0.42 } : {}),
+                        })
+                      }
+                      title="Switch section slice plane axis"
+                      className="min-h-[28px] shrink-0 rounded border border-white/14 bg-white/[0.05] px-1.5 font-[family-name:var(--font-mono)] text-[10px] font-medium text-neutral-200 hover:border-white/30 hover:text-white"
+                    >
+                      {state.sectionAxis === 'z' ? 'F→R' : 'TOP'}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Action Switches Row */}
               <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {/* Primary Studio View Mode Switch */}
+                <button
+                  type="button"
+                  data-testid="mode-studio-3d-btn"
+                  onClick={() => onSelectViewMode('studio-3d')}
+                  aria-pressed={isStudio3D}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    isStudio3D
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>3D Model</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="mode-exterior-360-btn"
+                  onClick={() => onSelectViewMode('exterior-360')}
+                  aria-pressed={isExterior360}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    isExterior360
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>360° Photo</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="mode-engine-3d-btn"
+                  onClick={() => onSelectViewMode('engine-3d')}
+                  aria-pressed={isEngine3D}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    isEngine3D
+                      ? 'border-white/30 bg-[#002C5F] text-white'
+                      : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>3D Engine</span>
+                </button>
+
+                {!isNonVehicleAsset && (
+                  <button
+                    type="button"
+                    data-testid="explode-engine-btn"
+                    onClick={handleToggleEngineTeardown}
+                    aria-pressed={isEngineExploded && !isExterior360}
+                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      isEngineExploded && !isExterior360
+                        ? 'border-white/30 bg-[#002C5F] text-white'
+                        : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isEngineExploded && !isExterior360 ? 'Assemble 1.6L' : '1.6L Teardown'}</span>
+                  </button>
+                )}
+
                 {/* 1-Tap Auto-Rig .GLB Upload / Studio Manager */}
                 {onOpenImportDrawer && (
                   <button
@@ -494,91 +677,57 @@ export function ControlDock({
                   </button>
                 )}
 
-                {/* 1-Tap Switch between Studio .GLB Shell & CAD Cutaway Rig */}
-                {!isCustomGlbActive && (
-                  <div
-                    className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg border border-white/12 bg-white/[0.03] p-0.5"
-                    role="group"
-                    aria-label="3D Chassis Mode"
+                {!isExterior360 && (
+                  <button
+                    type="button"
+                    data-testid="hologram-toggle-btn"
+                    onClick={() => onUpdateState({ hologramMode: !state.hologramMode })}
+                    aria-pressed={state.hologramMode}
+                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.hologramMode
+                        ? 'border-white/30 bg-white/12 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      data-testid="chassis-mode-glb"
-                      onClick={() => onSwitchChassisMode('glb')}
-                      aria-pressed={isBundledHyundai}
-                      className={`min-h-[32px] whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors ${
-                        isBundledHyundai
-                          ? 'bg-[#002C5F] text-white'
-                          : 'text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      Studio .GLB
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="chassis-mode-articulated"
-                      onClick={() => onSwitchChassisMode('articulated')}
-                      aria-pressed={!isBundledHyundai}
-                      className={`min-h-[32px] whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors ${
-                        !isBundledHyundai
-                          ? 'bg-[#002C5F] text-white'
-                          : 'text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      CAD Cutaway
-                    </button>
-                  </div>
+                    <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Wireframe</span>
+                  </button>
                 )}
 
                 {!isNonVehicleAsset && (
                   <button
                     type="button"
-                    data-testid="explode-engine-btn"
-                    onClick={handleToggleEngineTeardown}
-                    aria-pressed={isEngineExploded}
+                    data-testid="callout-pins-toggle-btn"
+                    onClick={() => onUpdateState({ showCalloutPins: !state.showCalloutPins })}
+                    aria-pressed={state.showCalloutPins}
                     className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                      isEngineExploded
-                        ? 'border-white/30 bg-[#002C5F] text-white'
-                        : 'border-white/12 bg-white/[0.04] text-neutral-200 hover:border-white/25 hover:text-white'
+                      state.showCalloutPins
+                        ? 'border-white/30 bg-white/12 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
                     }`}
                   >
-                    <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isEngineExploded ? 'Assemble 1.6L' : '1.6L Teardown'}</span>
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Part Pins</span>
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  data-testid="hologram-toggle-btn"
-                  onClick={() => onUpdateState({ hologramMode: !state.hologramMode })}
-                  aria-pressed={state.hologramMode}
-                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.hologramMode
-                      ? 'border-white/30 bg-white/12 text-white'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Wireframe</span>
-                </button>
+                {(isExterior360 || (isFullCar3D && !isNonVehicleAsset)) && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateState({ headlightsOn: !state.headlightsOn })}
+                    aria-pressed={state.headlightsOn}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.headlightsOn
+                        ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Lights
+                  </button>
+                )}
 
-                {!isNonVehicleAsset && (
+                {isFullCar3D && !isNonVehicleAsset && (
                   <>
-                    <button
-                      type="button"
-                      data-testid="callout-pins-toggle-btn"
-                      onClick={() => onUpdateState({ showCalloutPins: !state.showCalloutPins })}
-                      aria-pressed={state.showCalloutPins}
-                      className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                        state.showCalloutPins
-                          ? 'border-white/30 bg-white/12 text-white'
-                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Part Pins</span>
-                    </button>
-
                     <button
                       type="button"
                       onClick={() => {
@@ -624,19 +773,6 @@ export function ControlDock({
                       }`}
                     >
                       Trunk
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onUpdateState({ headlightsOn: !state.headlightsOn })}
-                      aria-pressed={state.headlightsOn}
-                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                        state.headlightsOn
-                          ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
-                          : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                      }`}
-                    >
-                      Lights
                     </button>
 
                     <button
@@ -692,7 +828,7 @@ export function ControlDock({
                   </>
                 )}
 
-                {(isCarExploded || state.sectionCut > 0.05) && (
+                {!isExterior360 && (isCarExploded || isEngineExploded || state.sectionCut > 0.05) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -703,7 +839,7 @@ export function ControlDock({
                         sectionCut: 0,
                         frontBumperOpen: false,
                         rearBumperOpen: false,
-                        hoodOpen: false,
+                        hoodOpen: isEngine3D,
                         doorsOpen: false,
                         trunkOpen: false,
                       })
@@ -722,37 +858,39 @@ export function ControlDock({
                   <span className="shrink-0 text-[11px] font-medium text-neutral-500">
                     OEM Parts:
                   </span>
-                  {[...EXTERIOR_PARTS, ...ENGINE_INTERNAL_PARTS].map((part) => {
-                    const active = selectedPartId === part.id;
-                    const shortLabels: Partial<Record<InteractivePartId, string>> = {
-                      'front-bumper': 'Front Bumper',
-                      'front-crash-bar': 'Crash Bar',
-                      'rear-bumper': 'Rear Bumper',
-                      'wheel-brake-assembly': 'Wheel & Brake',
-                      'valve-cover': 'Valve Cover',
-                      'camshafts-timing': 'DOHC Cams',
-                      'cylinder-head': '16V Head',
-                      'pistons-rods': 'Pistons & Rods',
-                      'crankshaft-assembly': 'Crankshaft',
-                      'engine-block-core': 'Engine Block',
-                      'oil-sump-pan': 'Oil Sump',
-                    };
-                    return (
-                      <button
-                        key={part.id}
-                        type="button"
-                        data-testid={`part-chip-${part.id}`}
-                        onClick={() => onInspectPart(part.id, false)}
-                        className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
-                          active
-                            ? 'bg-white/14 font-medium text-white'
-                            : 'text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-100'
-                        }`}
-                      >
-                        {shortLabels[part.id] ?? part.name}
-                      </button>
-                    );
-                  })}
+                  {(isEngine3D ? ENGINE_INTERNAL_PARTS : [...EXTERIOR_PARTS, ...ENGINE_INTERNAL_PARTS]).map(
+                    (part) => {
+                      const active = selectedPartId === part.id;
+                      const shortLabels: Partial<Record<InteractivePartId, string>> = {
+                        'front-bumper': 'Front Bumper',
+                        'front-crash-bar': 'Crash Bar',
+                        'rear-bumper': 'Rear Bumper',
+                        'wheel-brake-assembly': 'Wheel & Brake',
+                        'valve-cover': 'Valve Cover',
+                        'camshafts-timing': 'DOHC Cams',
+                        'cylinder-head': '16V Head',
+                        'pistons-rods': 'Pistons & Rods',
+                        'crankshaft-assembly': 'Crankshaft',
+                        'engine-block-core': 'Engine Block',
+                        'oil-sump-pan': 'Oil Sump',
+                      };
+                      return (
+                        <button
+                          key={part.id}
+                          type="button"
+                          data-testid={`part-chip-${part.id}`}
+                          onClick={() => onInspectPart(part.id, false)}
+                          className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
+                            active
+                              ? 'bg-white/14 font-medium text-white'
+                              : 'text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-100'
+                          }`}
+                        >
+                          {shortLabels[part.id] ?? part.name}
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
               )}
             </div>
@@ -1066,7 +1204,11 @@ export function ControlDock({
                   <span className="w-11 shrink-0 text-[11px] font-medium text-neutral-500">
                     Angle
                   </span>
-                  {CAMERA_PRESETS.map((preset) => {
+                  {CAMERA_PRESETS.filter(
+                    (preset) =>
+                      isFullCar3D ||
+                      (preset.id !== 'cabin-interior' && preset.id !== 'stark-overview'),
+                  ).map((preset) => {
                     const selected = preset.id === activeCamera;
                     return (
                       <button
@@ -1089,147 +1231,153 @@ export function ControlDock({
             </div>
           )}
 
-          {/* TAB 4: CABIN & SPECS */}
+          {/* TAB 4: CABIN (Custom 3D Rig) & 2020 HYUNDAI ACCENT GCC SPECS */}
           {activeTab === 'cabin' && (
             <div className="flex flex-col gap-3">
-              {/* Cockpit Controls */}
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
-                <div className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
-                  <span className="px-2 text-[11px] font-medium text-neutral-400">Gear</span>
-                  {(['P', 'R', 'N', 'D'] as const).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => {
-                        onUpdateState({
-                          gearPosition: g,
-                          infotainmentMode: g === 'R' ? 'camera' : state.infotainmentMode,
-                        });
-                        onInspectPart('gear-shifter', false);
-                      }}
-                      aria-pressed={state.gearPosition === g}
-                      className={`min-h-[32px] min-w-[28px] rounded-md font-[family-name:var(--font-mono)] text-xs font-semibold transition-colors ${
-                        state.gearPosition === g
-                          ? 'bg-[#002C5F] text-white'
-                          : 'text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      {g}
-                    </button>
-                  ))}
-                </div>
+              {/* Cockpit Controls (shown when full 3D car or custom .GLB rig is active) */}
+              {isFullCar3D && (
+                <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                  <div className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
+                    <span className="px-2 text-[11px] font-medium text-neutral-400">Gear</span>
+                    {(['P', 'R', 'N', 'D'] as const).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => {
+                          onUpdateState({
+                            gearPosition: g,
+                            infotainmentMode: g === 'R' ? 'camera' : state.infotainmentMode,
+                          });
+                          onInspectPart('gear-shifter', false);
+                        }}
+                        aria-pressed={state.gearPosition === g}
+                        className={`min-h-[32px] min-w-[28px] rounded-md font-[family-name:var(--font-mono)] text-xs font-semibold transition-colors ${
+                          state.gearPosition === g
+                            ? 'bg-[#002C5F] text-white'
+                            : 'text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('infotainment-screen', true)}
-                  className="min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:text-white"
-                >
-                  5&quot; Screen: {state.infotainmentMode.toUpperCase()}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('glovebox', true)}
-                  aria-pressed={state.gloveboxOpen}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.gloveboxOpen
-                      ? 'border-white/30 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Glovebox
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('sun-visors', true)}
-                  aria-pressed={state.sunVisorsDown}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.sunVisorsDown
-                      ? 'border-white/30 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Visors
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('dome-light', true)}
-                  aria-pressed={state.domeLightOn}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.domeLightOn
-                      ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Dome Light
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onInspectPart('handbrake-lever', true)}
-                  aria-pressed={state.handbrakeUp}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.handbrakeUp
-                      ? 'border-white/30 bg-white/12 text-white'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Handbrake
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ wiperActive: !state.wiperActive })}
-                  aria-pressed={state.wiperActive}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.wiperActive
-                      ? 'border-white/30 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Wipers
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onUpdateState({ wheelSpin: !state.wheelSpin })}
-                  aria-pressed={state.wheelSpin}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    state.wheelSpin
-                      ? 'border-white/30 bg-[#002C5F] text-white'
-                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  Roll Wheels
-                </button>
-
-                <div className="flex shrink-0 items-center gap-2 pl-1">
-                  <label
-                    htmlFor="cabin-steer-slider"
-                    className="whitespace-nowrap text-xs font-medium text-neutral-400"
+                  <button
+                    type="button"
+                    onClick={() => onInspectPart('infotainment-screen', true)}
+                    className="min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:text-white"
                   >
-                    Steer
-                  </label>
-                  <input
-                    id="cabin-steer-slider"
-                    type="range"
-                    min={-28}
-                    max={28}
-                    step={1}
-                    value={state.steerAngleDeg}
-                    onChange={(e) => onUpdateState({ steerAngleDeg: Number(e.target.value) })}
-                    className="studio-slider w-20"
-                  />
-                  <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
-                    {state.steerAngleDeg > 0 ? `+${state.steerAngleDeg}°` : `${state.steerAngleDeg}°`}
-                  </span>
-                </div>
-              </div>
+                    5&quot; Screen: {state.infotainmentMode.toUpperCase()}
+                  </button>
 
-              {/* Cabin Parts Strip */}
-              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/8 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onInspectPart('glovebox', true)}
+                    aria-pressed={state.gloveboxOpen}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.gloveboxOpen
+                        ? 'border-white/30 bg-[#002C5F] text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Glovebox
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onInspectPart('sun-visors', true)}
+                    aria-pressed={state.sunVisorsDown}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.sunVisorsDown
+                        ? 'border-white/30 bg-[#002C5F] text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Visors
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onInspectPart('dome-light', true)}
+                    aria-pressed={state.domeLightOn}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.domeLightOn
+                        ? 'border-amber-300/45 bg-amber-400/12 text-amber-100'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Dome Light
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onInspectPart('handbrake-lever', true)}
+                    aria-pressed={state.handbrakeUp}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.handbrakeUp
+                        ? 'border-white/30 bg-white/12 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Handbrake
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdateState({ wiperActive: !state.wiperActive })}
+                    aria-pressed={state.wiperActive}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.wiperActive
+                        ? 'border-white/30 bg-[#002C5F] text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Wipers
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdateState({ wheelSpin: !state.wheelSpin })}
+                    aria-pressed={state.wheelSpin}
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                      state.wheelSpin
+                        ? 'border-white/30 bg-[#002C5F] text-white'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    Roll Wheels
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-2 pl-1">
+                    <label
+                      htmlFor="cabin-steer-slider"
+                      className="whitespace-nowrap text-xs font-medium text-neutral-400"
+                    >
+                      Steer
+                    </label>
+                    <input
+                      id="cabin-steer-slider"
+                      type="range"
+                      min={-28}
+                      max={28}
+                      step={1}
+                      value={state.steerAngleDeg}
+                      onChange={(e) => onUpdateState({ steerAngleDeg: Number(e.target.value) })}
+                      className="studio-slider w-20"
+                    />
+                    <span className="w-8 text-right font-[family-name:var(--font-mono)] text-xs text-neutral-200 tabular-nums">
+                      {state.steerAngleDeg > 0 ? `+${state.steerAngleDeg}°` : `${state.steerAngleDeg}°`}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Cabin Parts Reference Strip */}
+              <div
+                className={`flex items-center gap-1.5 overflow-x-auto ${
+                  isFullCar3D ? 'border-t border-white/8 pt-2' : ''
+                }`}
+              >
                 <span className="shrink-0 text-[11px] font-medium text-neutral-500">Cabin:</span>
                 {CABIN_PARTS.map((part) => {
                   const active = selectedPartId === part.id;

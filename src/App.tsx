@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { AccentViewport } from './components/AccentViewport';
 import { ComponentInspectorCard } from './components/ComponentInspectorCard';
-import { ControlDock } from './components/ControlDock';
+import { ControlDock, type StudioViewMode } from './components/ControlDock';
+import { Exterior360Viewer } from './components/Exterior360Viewer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useAppUpdater } from './hooks/useAppUpdater';
 import {
@@ -41,7 +41,10 @@ import {
 } from './three/modelStorage';
 import { studioAudio } from './three/studioAudio';
 
-// Code-split secondary drawers & modals so initial mobile boot stays ultra-lean
+// Lazy-load WebGL 3D Viewport & secondary drawers so mobile boot in 360° Exterior mode is instantaneous
+const AccentViewport = lazy(() =>
+  import('./components/AccentViewport').then((m) => ({ default: m.AccentViewport })),
+);
 const MaintenanceDrawer = lazy(() =>
   import('./components/MaintenanceDrawer').then((m) => ({ default: m.MaintenanceDrawer })),
 );
@@ -92,12 +95,13 @@ const DETENT_CLICK_KEYS: Array<keyof VehicleInteractiveState> = [
 ];
 
 export default function App() {
+  const [viewMode, setViewMode] = useState<StudioViewMode>('studio-3d');
   const [vehicleState, setVehicleState] = useState<VehicleInteractiveState>(INITIAL_VEHICLE_STATE);
   const [resolvedQuality, setResolvedQuality] = useState<ResolvedQualityTier>('balanced');
   const [activeCamera, setActiveCamera] = useState<CameraPresetId>('hero-front');
   const [cameraTriggerNonce, setCameraTriggerNonce] = useState(0);
   const [selectedPartId, setSelectedPartId] = useState<InteractivePartId | null>(null);
-  // Collapse bottom dock by default on mobile (< 768px) so the car owns ~90% of the screen on launch
+  // Collapse bottom dock by default on mobile (< 768px) so the car owns ~88%+ of the screen on launch
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
   );
@@ -108,13 +112,11 @@ export default function App() {
   const [exportingGlb, setExportingGlb] = useState(false);
   const updater = useAppUpdater();
 
-  // Launch directly into the studio-grade 2020 Hyundai Accent GCC .GLB (or the user's saved
-  // custom .GLB from IndexedDB if present) — never the blocky procedural exterior on startup.
-  const [customModelSource, setCustomModelSource] = useState<CustomGlbSource | null>(
-    DEFAULT_BUNDLED_SOURCE,
-  );
+  // Launch into the photorealistic 360° 2020 Hyundai Accent GCC studio viewer by default
+  // (or restore the user's own uploaded custom .GLB from IndexedDB if present).
+  const [customModelSource, setCustomModelSource] = useState<CustomGlbSource | null>(null);
   const [customSummary, setCustomSummary] = useState<CustomModelSummary | null>(null);
-  const [customLoading, setCustomLoading] = useState(true);
+  const [customLoading, setCustomLoading] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
   const [savedVaultMeta, setSavedVaultMeta] = useState<{
     fileName: string;
@@ -167,6 +169,7 @@ export default function App() {
         setSavedVaultMeta({ fileName: saved.fileName, byteLength: saved.byteLength });
         setAutoRigCalibration(saved.calibration);
         setCustomLoading(true);
+        setViewMode('custom-glb');
         setCustomModelSource({
           buffer: saved.glbBuffer,
           fileName: saved.fileName,
@@ -174,7 +177,7 @@ export default function App() {
         });
       })
       .catch(() => {
-        // IndexedDB unavailable or empty — stay cleanly on bundled studio .GLB
+        // IndexedDB unavailable or empty — stay cleanly on photorealistic 360° studio viewer
       });
     return () => {
       cancelled = true;
@@ -224,65 +227,134 @@ export default function App() {
     setVehicleState((prev) => ({ ...prev, qualityMode: mode }));
   }, []);
 
-  const selectCamera = useCallback((preset: CameraPresetId) => {
+  const handleSelectViewMode = useCallback((mode: 'studio-3d' | 'exterior-360' | 'engine-3d') => {
     studioAudio.playDetentClick();
-    setActiveCamera(preset);
-    setCameraTriggerNonce((n) => n + 1);
-    if (preset === 'engine-bay') {
-      setVehicleState((prev) => (prev.hoodOpen ? prev : { ...prev, hoodOpen: true }));
-    } else if (preset === 'cabin-interior') {
-      setVehicleState((prev) => (prev.doorsOpen ? prev : { ...prev, doorsOpen: true }));
-    } else if (preset === 'engine-teardown') {
-      setVehicleState((prev) => ({
-        ...prev,
-        hoodOpen: true,
-        engineCoverRemoved: true,
-        bodyXray: Math.max(prev.bodyXray, 0.85),
-        engineExplode: prev.engineExplode < 0.5 ? 1 : prev.engineExplode,
-      }));
-    } else if (preset === 'stark-overview') {
-      setVehicleState((prev) => ({
-        ...prev,
-        hoodOpen: true,
-        starkExplode: prev.starkExplode < 0.5 ? 1 : prev.starkExplode,
-      }));
+    setCustomModelSource(null);
+    setCustomSummary(null);
+    setSelectedCustomPart(null);
+    setIsolatedCustomMeshKey(null);
+    setIsolatedBuiltInPartId(null);
+    setViewMode(mode);
+    if (mode === 'engine-3d') {
+      setActiveCamera('engine-bay');
+      setCameraTriggerNonce((n) => n + 1);
+      setVehicleState((prev) => ({ ...prev, hoodOpen: true }));
+    } else {
+      setActiveCamera('hero-front');
+      setCameraTriggerNonce((n) => n + 1);
+      if (mode === 'studio-3d') {
+        setVehicleState((prev) => ({ ...prev, hoodOpen: false }));
+      }
     }
   }, []);
 
-  const handleInteractPart = useCallback((partId: InteractivePartId) => {
-    const spec = INTERACTIVE_PARTS_CATALOG[partId];
-    setSelectedCustomPart(null);
-    setSelectedPartId(partId);
-    setVehicleState((prev) => {
-      const patch = computePartInteractionPatch(partId, prev);
-      const next = {
-        ...prev,
-        ...patch,
-        ...(spec?.requiresHoodOpen ? { hoodOpen: true } : {}),
-        ...(spec?.requiresDoorsOpen ? { doorsOpen: true } : {}),
-      };
-      if (
-        next.doorsOpen !== prev.doorsOpen ||
-        next.hoodOpen !== prev.hoodOpen ||
-        next.trunkOpen !== prev.trunkOpen
+  const selectCamera = useCallback(
+    (preset: CameraPresetId) => {
+      studioAudio.playDetentClick();
+      setActiveCamera(preset);
+      setCameraTriggerNonce((n) => n + 1);
+      if (preset === 'engine-bay') {
+        if (viewMode === 'exterior-360') {
+          setViewMode('engine-3d');
+        }
+        setVehicleState((prev) => (prev.hoodOpen ? prev : { ...prev, hoodOpen: true }));
+      } else if (preset === 'cabin-interior') {
+        if (viewMode === 'exterior-360' || viewMode === 'engine-3d') {
+          setViewMode('studio-3d');
+        }
+        setVehicleState((prev) => (prev.doorsOpen ? prev : { ...prev, doorsOpen: true }));
+      } else if (preset === 'engine-teardown') {
+        if (viewMode === 'exterior-360') {
+          setViewMode('engine-3d');
+        }
+        setVehicleState((prev) => ({
+          ...prev,
+          hoodOpen: true,
+          engineCoverRemoved: true,
+          ...(viewMode === 'custom-glb' ? { bodyXray: Math.max(prev.bodyXray, 0.85) } : {}),
+          engineExplode: prev.engineExplode < 0.5 ? 1 : prev.engineExplode,
+        }));
+      } else if (preset === 'stark-overview') {
+        if (viewMode === 'exterior-360' || viewMode === 'engine-3d') {
+          setViewMode('studio-3d');
+        }
+        setVehicleState((prev) => ({
+          ...prev,
+          hoodOpen: true,
+          starkExplode: prev.starkExplode < 0.5 ? 1 : prev.starkExplode,
+        }));
+      } else if (
+        viewMode === 'engine-3d' &&
+        (preset === 'hero-front' ||
+          preset === 'front-grille' ||
+          preset === 'side-profile' ||
+          preset === 'rear-three-quarter')
       ) {
-        studioAudio.playPanelThud(
-          next.doorsOpen !== prev.doorsOpen
-            ? next.doorsOpen
-            : next.hoodOpen !== prev.hoodOpen
-              ? next.hoodOpen
-              : next.trunkOpen,
-        );
-      } else {
-        studioAudio.playDetentClick();
+        setViewMode('studio-3d');
       }
-      return next;
-    });
-  }, []);
+    },
+    [viewMode],
+  );
+
+  const handleInteractPart = useCallback(
+    (partId: InteractivePartId) => {
+      const spec = INTERACTIVE_PARTS_CATALOG[partId];
+      const isEnginePart =
+        spec?.category === 'engine' ||
+        spec?.category === 'engine-internal' ||
+        Boolean(spec?.requiresHoodOpen) ||
+        Boolean(spec?.requiresEngineExplode);
+      if (isEnginePart && viewMode === 'exterior-360') {
+        setViewMode('engine-3d');
+        if (spec?.focusCamera) {
+          setActiveCamera(spec.focusCamera);
+          setCameraTriggerNonce((n) => n + 1);
+        }
+      }
+      setSelectedCustomPart(null);
+      setSelectedPartId(partId);
+      setVehicleState((prev) => {
+        const patch = computePartInteractionPatch(partId, prev);
+        const next = {
+          ...prev,
+          ...patch,
+          ...(spec?.requiresHoodOpen ? { hoodOpen: true } : {}),
+          ...(spec?.requiresDoorsOpen ? { doorsOpen: true } : {}),
+        };
+        if (
+          next.doorsOpen !== prev.doorsOpen ||
+          next.hoodOpen !== prev.hoodOpen ||
+          next.trunkOpen !== prev.trunkOpen
+        ) {
+          studioAudio.playPanelThud(
+            next.doorsOpen !== prev.doorsOpen
+              ? next.doorsOpen
+              : next.hoodOpen !== prev.hoodOpen
+                ? next.hoodOpen
+                : next.trunkOpen,
+          );
+        } else {
+          studioAudio.playDetentClick();
+        }
+        return next;
+      });
+    },
+    [viewMode],
+  );
 
   const handleInspectPartFromDock = useCallback(
     (partId: InteractivePartId, actuate = false) => {
       const spec = INTERACTIVE_PARTS_CATALOG[partId];
+      const isEnginePart =
+        spec?.category === 'engine' ||
+        spec?.category === 'engine-internal' ||
+        Boolean(spec?.requiresHoodOpen) ||
+        Boolean(spec?.requiresEngineExplode);
+
+      if (isEnginePart && viewMode === 'exterior-360') {
+        setViewMode('engine-3d');
+      }
+
       setSelectedCustomPart(null);
       setSelectedPartId(partId);
       if (actuate) {
@@ -306,19 +378,29 @@ export default function App() {
             ? {
                 hoodOpen: true,
                 engineCoverRemoved: true,
-                bodyXray: Math.max(prev.bodyXray, 0.85),
+                ...(viewMode === 'custom-glb' ? { bodyXray: Math.max(prev.bodyXray, 0.85) } : {}),
                 engineExplode: prev.engineExplode < 0.5 ? 1 : prev.engineExplode,
               }
             : {}),
           ...(partId === 'front-crash-bar' ? { frontBumperOpen: true } : {}),
           ...(partId === 'rear-bumper' ? { rearBumperOpen: true } : {}),
         }));
-        if (activeCamera !== spec.focusCamera) {
-          selectCamera(spec.focusCamera);
+        if (activeCamera !== spec.focusCamera || (isEnginePart && viewMode === 'exterior-360')) {
+          if (
+            spec.focusCamera === 'hero-front' ||
+            spec.focusCamera === 'front-grille' ||
+            spec.focusCamera === 'side-profile' ||
+            spec.focusCamera === 'rear-three-quarter' ||
+            spec.focusCamera === 'engine-bay' ||
+            spec.focusCamera === 'engine-teardown' ||
+            viewMode === 'custom-glb'
+          ) {
+            selectCamera(spec.focusCamera);
+          }
         }
       }
     },
-    [activeCamera, selectCamera],
+    [activeCamera, selectCamera, viewMode],
   );
 
   const persistCalibrationIfVault = useCallback(
@@ -333,6 +415,7 @@ export default function App() {
   );
 
   const handleSelectCustomFile = useCallback((file: File) => {
+    setViewMode('custom-glb');
     setCustomLoading(true);
     setCustomError(null);
     setSelectedPartId(null);
@@ -384,13 +467,15 @@ export default function App() {
     clearCustomGlbVault().catch(() => {});
     setSavedVaultMeta(null);
     setAutoRigCalibration(DEFAULT_AUTO_RIG_CALIBRATION);
-    setCustomLoading(true);
+    setCustomLoading(false);
     setCustomError(null);
+    setCustomSummary(null);
     setSelectedPartId(null);
     setSelectedCustomPart(null);
     setIsolatedCustomMeshKey(null);
     setHiddenCustomMeshKeys(new Set());
-    setCustomModelSource(DEFAULT_BUNDLED_SOURCE);
+    setCustomModelSource(null);
+    setViewMode('studio-3d');
     setActiveCamera('hero-front');
     setCameraTriggerNonce((n) => n + 1);
   }, []);
@@ -474,12 +559,14 @@ export default function App() {
     setSelectedCustomPart(null);
     setIsolatedCustomMeshKey(null);
     setHiddenCustomMeshKeys(new Set());
+    setViewMode('studio-3d');
     setActiveCamera('hero-front');
     setCameraTriggerNonce((n) => n + 1);
   }, []);
 
   const handleUseBundledHyundaiModel = useCallback(() => {
     studioAudio.playDetentClick();
+    setViewMode('custom-glb');
     setCustomLoading(true);
     setCustomError(null);
     setSelectedPartId(null);
@@ -533,14 +620,24 @@ export default function App() {
     setIsolatedCustomMeshKey(null);
     setIsolatedBuiltInPartId(null);
     setHiddenCustomMeshKeys(new Set());
+    setCustomModelSource(null);
+    setCustomSummary(null);
+    setViewMode('studio-3d');
     setActiveCamera('hero-front');
     setCameraTriggerNonce((n) => n + 1);
   }, []);
 
   const handleFocusEngineBay = useCallback(() => {
-    setVehicleState((prev) => ({ ...prev, hoodOpen: true, bodyXray: Math.max(prev.bodyXray, 0.85) }));
+    if (viewMode === 'exterior-360') {
+      setViewMode('engine-3d');
+    }
+    setVehicleState((prev) => ({
+      ...prev,
+      hoodOpen: true,
+      ...(viewMode === 'custom-glb' ? { bodyXray: Math.max(prev.bodyXray, 0.85) } : {}),
+    }));
     selectCamera('engine-bay');
-  }, [selectCamera]);
+  }, [selectCamera, viewMode]);
 
   // Keyboard shortcuts: 'H' toggles Cinema Mode, 'Escape' closes active inspector/modals
   useEffect(() => {
@@ -585,12 +682,19 @@ export default function App() {
 
   const handleApplyGuideStep = useCallback(
     (step: MaintenanceGuideStep) => {
+      if (viewMode !== 'custom-glb' && viewMode !== 'studio-3d') {
+        const isEngineStep =
+          step.cameraPreset === 'engine-bay' ||
+          step.cameraPreset === 'engine-teardown' ||
+          Boolean(step.statePatch.hoodOpen);
+        setViewMode(isEngineStep ? 'engine-3d' : 'studio-3d');
+      }
       updateVehicleState(step.statePatch);
       selectCamera(step.cameraPreset);
       setSelectedCustomPart(null);
       setSelectedPartId(step.partId);
     },
-    [selectCamera, updateVehicleState],
+    [selectCamera, updateVehicleState, viewMode],
   );
 
   const handleStartMaintenanceGuide = useCallback(
@@ -628,35 +732,13 @@ export default function App() {
     { id: 'chat', label: 'Specialist', shortLabel: 'Ask' },
   ];
 
-  const isExploded = vehicleState.starkExplode > 0.5;
+  const isExterior360 = viewMode === 'exterior-360';
+  const isStudio3D = viewMode === 'studio-3d';
   const handleHeaderPrimaryCta = () => {
-    if (isExploded) {
-      updateVehicleState({
-        starkExplode: 0,
-        engineExplode: 0,
-        bodyXray: 0,
-        sectionCut: 0,
-        frontBumperOpen: false,
-        rearBumperOpen: false,
-        hoodOpen: false,
-        doorsOpen: false,
-        trunkOpen: false,
-      });
-      selectCamera('hero-front');
+    if (isStudio3D) {
+      handleSelectViewMode('exterior-360');
     } else {
-      const autoLiveMotion = resolvedQuality !== 'fast';
-      updateVehicleState({
-        starkExplode: 1,
-        engineExplode: isNonVehicleCustomAsset ? 0 : 0.85,
-        bodyXray: isNonVehicleCustomAsset ? 0 : 0.82,
-        hoodOpen: true,
-        engineCoverRemoved: true,
-        frontBumperOpen: true,
-        rearBumperOpen: true,
-        engineRunning: isNonVehicleCustomAsset ? false : autoLiveMotion,
-        engineRpmTarget: !isNonVehicleCustomAsset && autoLiveMotion ? 1400 : 0,
-      });
-      if (!isNonVehicleCustomAsset) selectCamera('stark-overview');
+      handleSelectViewMode('studio-3d');
     }
   };
 
@@ -664,15 +746,15 @@ export default function App() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#07080a] text-neutral-100">
       {/* Strict 3-Zone Top Bar Contract with Android Safe-Area Inset */}
       <header className="pt-safe fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[#07080a]/95">
-        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-8 sm:px-6">
-          <h1 className="shrink-0 whitespace-nowrap font-[family-name:var(--font-display)] text-sm font-semibold tracking-tight text-white sm:text-base">
-            <span className="sm:hidden">Accent 2020</span>
+        <div className="flex h-14 items-center justify-between gap-1.5 px-2.5 sm:gap-8 sm:px-6">
+          <h1 className="shrink-0 whitespace-nowrap font-[family-name:var(--font-display)] text-xs font-semibold tracking-tight text-white sm:text-base">
+            <span className="sm:hidden">Accent &apos;20</span>
             <span className="hidden sm:inline">2020 Hyundai Accent GCC</span>
           </h1>
 
           <nav
             aria-label="Studio Workspace Sections"
-            className="flex items-center gap-3.5 sm:gap-7"
+            className="flex items-center gap-2.5 sm:gap-7"
           >
             {navItems.map((item) => {
               const active = activeDrawer === item.id;
@@ -684,7 +766,7 @@ export default function App() {
                   onClick={() => handleSelectDrawer(item.id)}
                   aria-current={active ? 'page' : undefined}
                   aria-label={item.label}
-                  className={`relative shrink-0 whitespace-nowrap py-2 text-xs font-medium transition-colors sm:text-sm ${
+                  className={`relative shrink-0 whitespace-nowrap py-2 text-[11px] font-medium transition-colors sm:text-sm ${
                     active ? 'text-white' : 'text-neutral-400 hover:text-neutral-100'
                   }`}
                 >
@@ -704,25 +786,28 @@ export default function App() {
           <div className="flex shrink-0 items-center">
             <button
               type="button"
-              data-testid="header-explode-cta"
+              data-testid="header-mode-cta"
               onClick={handleHeaderPrimaryCta}
-              className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 sm:px-4 ${
-                isExploded
+              className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 sm:min-h-[36px] sm:px-4 sm:text-xs ${
+                isStudio3D
                   ? 'border border-white/25 bg-white/12 text-white hover:bg-white/18'
                   : 'bg-[#002C5F] text-white hover:bg-[#003b7e]'
               }`}
             >
-              <span className="sm:hidden">{isExploded ? 'Assemble' : 'Explode'}</span>
-              <span className="hidden sm:inline">{isExploded ? 'Reassemble' : 'Explode View'}</span>
+              <span className="sm:hidden">{isStudio3D ? '360°' : '3D Car'}</span>
+              <span className="hidden sm:inline">
+                {isStudio3D ? '360° Photo' : '3D Accent Model'}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Unobstructed 3D Studio Viewport */}
+      {/* Main Unobstructed Studio Viewport (Photorealistic 360° Exterior OR On-Demand 3D Engine Bay / Custom .GLB) */}
       <main
         className="h-full w-full pt-14"
         data-testid="accent-studio-main"
+        data-view-mode={viewMode}
         data-paint={vehicleState.paintId}
         data-interior={vehicleState.interiorId}
         data-doors={vehicleState.doorsOpen ? 'open' : 'closed'}
@@ -740,43 +825,69 @@ export default function App() {
         data-body-xray={String(Math.round(vehicleState.bodyXray * 100))}
         data-hologram={vehicleState.hologramMode ? 'on' : 'off'}
         data-pins={vehicleState.showCalloutPins ? 'on' : 'off'}
-        data-custom-model={customSummary ? customSummary.fileName : 'built-in'}
+        data-custom-model={customSummary ? customSummary.fileName : viewMode}
         data-quality-mode={vehicleState.qualityMode}
         data-quality-tier={resolvedQuality}
         data-selected-part={selectedCustomPart?.meshKey ?? selectedPartId ?? 'none'}
         data-camera={activeCamera}
         data-drawer={activeDrawer}
       >
-        <AccentViewport
-          vehicleState={vehicleState}
-          activeCameraPreset={activeCamera}
-          cameraTriggerNonce={cameraTriggerNonce}
-          customModelSource={customModelSource}
-          autoRigCalibration={autoRigCalibration}
-          meshRoleChangeReq={meshRoleChangeReq}
-          exportRiggedGlbRef={exportRiggedGlbRef}
-          isolatedCustomMeshKey={isolatedCustomMeshKey}
-          hiddenCustomMeshKeys={hiddenCustomMeshKeys}
-          focusCustomMeshReq={focusCustomMeshReq}
-          selectedPartId={selectedPartId}
-          selectedCustomMeshKey={selectedCustomPart?.meshKey ?? null}
-          isolatedBuiltInPartId={isolatedBuiltInPartId}
-          focusBuiltInPartReq={focusBuiltInPartReq}
-          onInteractPart={handleInteractPart}
-          onSelectCustomPart={handleSelectCustomPart}
-          onClearSelectedPart={() => {
-            setSelectedPartId(null);
-            setSelectedCustomPart(null);
-          }}
-          onResolvedQualityChange={setResolvedQuality}
-          onCustomModelLoaded={handleCustomModelLoaded}
-          onCustomModelSummaryUpdated={handleCustomModelSummaryUpdated}
-          onCustomModelError={handleCustomModelError}
-          onDropGlbFile={(file) => {
-            handleSelectCustomFile(file);
-            handleSelectDrawer('import');
-          }}
-        />
+        {isExterior360 ? (
+          <Exterior360Viewer
+            vehicleState={vehicleState}
+            activeCameraPreset={activeCamera}
+            cameraTriggerNonce={cameraTriggerNonce}
+            dockCollapsed={dockCollapsed}
+            rightDrawerOpen={activeDrawer !== 'none'}
+            onOpenEngine3D={() => handleSelectViewMode('engine-3d')}
+            onInspectPart={(partId) => handleInspectPartFromDock(partId, false)}
+          />
+        ) : (
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[#07080a] text-center">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+                <span className="text-xs font-medium text-neutral-300">
+                  {viewMode === 'engine-3d'
+                    ? 'Preparing 3D 1.6L Smartstream Engine Bay…'
+                    : 'Loading 3D Studio Viewport…'}
+                </span>
+              </div>
+            }
+          >
+            <AccentViewport
+              engineOnlyMode={viewMode === 'engine-3d'}
+              vehicleState={vehicleState}
+              activeCameraPreset={activeCamera}
+              cameraTriggerNonce={cameraTriggerNonce}
+              customModelSource={customModelSource}
+              autoRigCalibration={autoRigCalibration}
+              meshRoleChangeReq={meshRoleChangeReq}
+              exportRiggedGlbRef={exportRiggedGlbRef}
+              isolatedCustomMeshKey={isolatedCustomMeshKey}
+              hiddenCustomMeshKeys={hiddenCustomMeshKeys}
+              focusCustomMeshReq={focusCustomMeshReq}
+              selectedPartId={selectedPartId}
+              selectedCustomMeshKey={selectedCustomPart?.meshKey ?? null}
+              isolatedBuiltInPartId={isolatedBuiltInPartId}
+              focusBuiltInPartReq={focusBuiltInPartReq}
+              onInteractPart={handleInteractPart}
+              onSelectCustomPart={handleSelectCustomPart}
+              onClearSelectedPart={() => {
+                setSelectedPartId(null);
+                setSelectedCustomPart(null);
+              }}
+              onResolvedQualityChange={setResolvedQuality}
+              onCustomModelLoaded={handleCustomModelLoaded}
+              onCustomModelSummaryUpdated={handleCustomModelSummaryUpdated}
+              onCustomModelError={handleCustomModelError}
+              onDropGlbFile={(file) => {
+                handleSelectCustomFile(file);
+                handleSelectDrawer('import');
+              }}
+            />
+          </Suspense>
+        )}
       </main>
 
       {/* Contextual Component Inspector Card (Bottom Sheet on mobile, Top-Left Card on desktop) */}
@@ -812,6 +923,7 @@ export default function App() {
 
       {/* Sleek Touch-Swipeable OEM Bottom Sheet HUD */}
       <ControlDock
+        viewMode={viewMode}
         state={vehicleState}
         resolvedQuality={resolvedQuality}
         customSummary={customSummary}
@@ -821,6 +933,7 @@ export default function App() {
         collapsed={dockCollapsed}
         rightDrawerOpen={activeDrawer !== 'none'}
         onSetCollapsed={setDockCollapsed}
+        onSelectViewMode={handleSelectViewMode}
         onUpdateState={updateVehicleState}
         onSelectCamera={selectCamera}
         onInspectPart={handleInspectPartFromDock}

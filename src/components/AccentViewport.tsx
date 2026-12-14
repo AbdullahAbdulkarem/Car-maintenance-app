@@ -44,6 +44,7 @@ interface AccentViewportProps {
   vehicleState: VehicleInteractiveState;
   activeCameraPreset: CameraPresetId;
   cameraTriggerNonce: number;
+  engineOnlyMode?: boolean;
   customModelSource: CustomGlbSource | null;
   autoRigCalibration?: AutoRigCalibration;
   meshRoleChangeReq?: { meshKey: string; role: AutoRigRole; nonce: number } | null;
@@ -127,6 +128,7 @@ export function AccentViewport({
   vehicleState,
   activeCameraPreset,
   cameraTriggerNonce,
+  engineOnlyMode = false,
   customModelSource,
   autoRigCalibration = DEFAULT_AUTO_RIG_CALIBRATION,
   meshRoleChangeReq = null,
@@ -156,6 +158,7 @@ export function AccentViewport({
   const pinPartIdsRef = useRef<Array<InteractivePartId | null>>(Array(MAX_CALLOUT_PINS).fill(null));
 
   const stateRef = useRef<VehicleInteractiveState>(vehicleState);
+  const engineOnlyModeRef = useRef<boolean>(engineOnlyMode);
   const calibrationRef = useRef<AutoRigCalibration>(autoRigCalibration);
   const prevYawRef = useRef<YawOffsetDeg>(autoRigCalibration.yawOffsetDeg);
   const selectedPartIdRef = useRef<InteractivePartId | null>(selectedPartId);
@@ -182,6 +185,7 @@ export function AccentViewport({
     (isolatedKey: string | null, hiddenKeys: Set<string>) => void
   >(() => {});
   const syncBuiltInIsolationRef = useRef<(partId: InteractivePartId | null) => void>(() => {});
+  const syncEngineOnlyModeRef = useRef<(engineOnly: boolean) => void>(() => {});
   const focusCustomMeshRef = useRef<(meshKey: string) => void>(() => {});
   const focusBuiltInPartRef = useRef<(partId: InteractivePartId) => void>(() => {});
 
@@ -279,6 +283,12 @@ export function AccentViewport({
   useEffect(() => {
     startCameraTransitionRef.current(activeCameraPreset);
   }, [activeCameraPreset, cameraTriggerNonce]);
+
+  useEffect(() => {
+    engineOnlyModeRef.current = engineOnlyMode;
+    syncEngineOnlyModeRef.current(engineOnlyMode);
+    requestRenderRef.current();
+  }, [engineOnlyMode]);
 
   useEffect(() => {
     loadCustomSourceRef.current(customModelSource);
@@ -391,13 +401,17 @@ export function AccentViewport({
         : envTargetDark.texture;
     pmremGenerator.dispose();
 
-    // Camera & OrbitControls (portrait-responsive distance so full car fits bumper-to-bumper on mobile)
-    const heroPreset = CAMERA_PRESETS[0];
+    // Camera & OrbitControls (portrait-responsive distance so full subject fits cleanly on mobile)
+    const initialPreset =
+      (engineOnlyModeRef.current
+        ? CAMERA_PRESETS.find((p) => p.id === activeCameraPreset) ??
+          CAMERA_PRESETS.find((p) => p.id === 'engine-bay')
+        : CAMERA_PRESETS[0]) ?? CAMERA_PRESETS[0];
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const playIntroSweep = !isSoftwareGl && !prefersReducedMotion;
+    const playIntroSweep = !engineOnlyModeRef.current && !isSoftwareGl && !prefersReducedMotion;
 
     const getPortraitScale = (w: number, h: number) => {
       const aspect = w / Math.max(h, 1);
@@ -423,13 +437,13 @@ export function AccentViewport({
     };
 
     const camera = new THREE.PerspectiveCamera(
-      playIntroSweep ? 38 : heroPreset.fov,
+      playIntroSweep ? 38 : initialPreset.fov,
       initW / initH,
       0.05,
       80,
     );
     const initHeroPos = new THREE.Vector3();
-    setResponsivePresetPos(heroPreset, initW, initH, initHeroPos);
+    setResponsivePresetPos(initialPreset, initW, initH, initHeroPos);
     if (playIntroSweep) {
       const introScale = getPortraitScale(initW, initH);
       camera.position.set(5.45 * introScale, 1.02 + (introScale - 1) * 0.45, 5.25 * introScale);
@@ -439,9 +453,9 @@ export function AccentViewport({
 
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(
-      playIntroSweep ? 0.18 : heroPreset.target[0],
-      heroPreset.target[1],
-      playIntroSweep ? 0.22 : heroPreset.target[2],
+      playIntroSweep ? 0.18 : initialPreset.target[0],
+      initialPreset.target[1],
+      playIntroSweep ? 0.22 : initialPreset.target[2],
     );
     controls.enableDamping = activeProfile.enableDamping;
     controls.dampingFactor = 0.08;
@@ -498,12 +512,14 @@ export function AccentViewport({
           activeProfile,
           getExteriorFinish(stateRef.current.paintId),
           getInteriorFinish(stateRef.current.interiorId),
+          engineOnlyModeRef.current,
         );
         carModel.applyHologram(stateRef.current.hologramMode);
         if (isolatedBuiltInPartIdRef.current) {
           carModel.setIsolatedPart(isolatedBuiltInPartIdRef.current);
         }
         scene.add(carModel.root);
+        canvas.setAttribute('data-triangles', String(carModel.triangleCount));
         ensureCadEngine(carModel);
       }
       return carModel;
@@ -525,14 +541,14 @@ export function AccentViewport({
 
     const isInitDay = initialEnv.id === 'daylight';
     const floorMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(initialEnv.floorHex),
-      map: textures.floorDiffuse,
-      roughnessMap: textures.floorRoughness,
-      roughness: isInitDay ? 0.36 : 0.3,
-      metalness: 0.05,
-      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.32 : 0.38,
-      clearcoatRoughness: 0.24,
-      envMapIntensity: isInitDay ? 0.62 : 0.54,
+      color: new THREE.Color(isInitDay ? initialEnv.floorHex : '#040609'),
+      map: isInitDay ? textures.floorDiffuse : null,
+      roughnessMap: isInitDay ? textures.floorRoughness : null,
+      roughness: isInitDay ? 0.36 : 0.62,
+      metalness: isInitDay ? 0.05 : 0.08,
+      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.32 : 0.24,
+      clearcoatRoughness: 0.32,
+      envMapIntensity: isInitDay ? 0.62 : 0.18,
     });
     const floorGeo = new THREE.CircleGeometry(15.2, 64);
     floorGeo.rotateX(-Math.PI / 2);
@@ -556,10 +572,10 @@ export function AccentViewport({
     cycPoints.push(new THREE.Vector2(cycBaseR + cycCoveR, 17.5));
     const cycloramaGeo = new THREE.LatheGeometry(cycPoints, 56);
     const cycloramaMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(initialEnv.bgHex).lerp(new THREE.Color(initialEnv.floorHex), 0.35),
+      color: new THREE.Color(initialEnv.bgHex).lerp(new THREE.Color(initialEnv.floorHex), 0.25),
       roughness: 0.94,
       metalness: 0.0,
-      envMapIntensity: isInitDay ? 0.22 : 0.12,
+      envMapIntensity: isInitDay ? 0.22 : 0.08,
       side: THREE.BackSide,
     });
     const cycloramaMesh = new THREE.Mesh(cycloramaGeo, cycloramaMat);
@@ -569,12 +585,12 @@ export function AccentViewport({
     // Subtle recessed architectural turntable plinth with refined clearcoat showroom sheen
     const plinthGeo = new THREE.CylinderGeometry(3.15, 3.22, 0.022, 72);
     const plinthMat = new THREE.MeshPhysicalMaterial({
-      color: isInitDay ? 0xd6dce4 : 0x0b0e14,
-      roughness: isInitDay ? 0.3 : 0.26,
-      metalness: 0.08,
-      clearcoat: isSoftwareGl ? 0 : 0.42,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: isInitDay ? 0.68 : 0.58,
+      color: isInitDay ? 0xd6dce4 : 0x070a10,
+      roughness: isInitDay ? 0.3 : 0.48,
+      metalness: isInitDay ? 0.08 : 0.12,
+      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.48 : 0.3,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: isInitDay ? 0.68 : 0.24,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = -0.011;
@@ -759,9 +775,10 @@ export function AccentViewport({
           customModel = null;
         }
         const rig = ensureCarModel();
-        rig.setEngineOnlyMode(false);
+        rig.setEngineOnlyMode(engineOnlyModeRef.current);
         rig.root.visible = true;
-        contactShadowPlane.visible = true;
+        contactShadowPlane.visible = !engineOnlyModeRef.current;
+        canvas.setAttribute('data-triangles', String(rig.triangleCount));
         requestRender();
         return;
       }
@@ -785,6 +802,7 @@ export function AccentViewport({
           contactShadowPlane.visible = loaded.isVehicle;
           scene.add(loaded.root);
           loaded.update(stateRef.current, stateRef.current.bodyXray, 1);
+          canvas.setAttribute('data-triangles', String(loaded.summary.totalTriangles));
           onCustomModelLoadedRef.current?.(loaded.summary);
 
           if (!loaded.isBundledCar) {
@@ -885,6 +903,34 @@ export function AccentViewport({
       }
     };
 
+    syncEngineOnlyModeRef.current = (engineOnly: boolean) => {
+      if (customModel) return;
+      if (carModel) {
+        // If car was built in lean engine-only mode and user switches to full 3D car, rebuild at full 3M+ triangles
+        if (!engineOnly && carModel.triangleCount < 1_000_000) {
+          if (cadEngine) {
+            carModel.cadEngineMount.remove(cadEngine.root);
+          }
+          scene.remove(carModel.root);
+          carModel.dispose();
+          carModel = null;
+          const rebuilt = ensureCarModel();
+          if (cadEngine) {
+            rebuilt.cadEngineMount.add(cadEngine.root);
+            rebuilt.setProceduralEngineCoreVisible(false);
+          }
+          rebuilt.setEngineOnlyMode(false);
+          contactShadowPlane.visible = true;
+          canvas.setAttribute('data-triangles', String(rebuilt.triangleCount));
+          requestRender();
+          return;
+        }
+        carModel.setEngineOnlyMode(engineOnly);
+        contactShadowPlane.visible = !engineOnly;
+        requestRender();
+      }
+    };
+
     focusCustomMeshRef.current = (meshKey: string) => {
       if (!customModel) return;
       const bounds = customModel.getPartWorldBounds(meshKey);
@@ -932,15 +978,20 @@ export function AccentViewport({
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.set(env.fogHex);
       }
-      floorMat.color.set(env.floorHex);
-      floorMat.roughness = isDay ? 0.36 : 0.3;
-      floorMat.clearcoat = isSoftwareGl ? 0 : isDay ? 0.32 : 0.38;
-      floorMat.envMapIntensity = isDay ? 0.62 : 0.54;
+      floorMat.color.set(isDay ? env.floorHex : '#040609');
+      floorMat.map = isDay ? textures.floorDiffuse : null;
+      floorMat.roughnessMap = isDay ? textures.floorRoughness : null;
+      floorMat.roughness = isDay ? 0.36 : 0.62;
+      floorMat.metalness = isDay ? 0.05 : 0.08;
+      floorMat.clearcoat = isSoftwareGl ? 0 : isDay ? 0.32 : 0.24;
+      floorMat.envMapIntensity = isDay ? 0.62 : 0.18;
+      floorMat.needsUpdate = true;
       cycloramaMat.color.set(env.bgHex).lerp(new THREE.Color(env.floorHex), 0.35);
-      cycloramaMat.envMapIntensity = isDay ? 0.22 : 0.12;
-      plinthMat.color.set(isDay ? '#d6dce4' : '#0b0e14');
-      plinthMat.roughness = isDay ? 0.3 : 0.26;
-      plinthMat.envMapIntensity = isDay ? 0.68 : 0.58;
+      cycloramaMat.envMapIntensity = isDay ? 0.22 : 0.08;
+      plinthMat.color.set(isDay ? '#d6dce4' : '#070a10');
+      plinthMat.roughness = isDay ? 0.3 : 0.48;
+      plinthMat.metalness = isDay ? 0.08 : 0.12;
+      plinthMat.envMapIntensity = isDay ? 0.68 : 0.24;
       inlayMat.color.set(isDay ? '#9aa4b2' : '#38414e');
       inlayMat.envMapIntensity = isDay ? 0.62 : 0.48;
       keyLight.color.set(env.keyColor);
@@ -983,10 +1034,10 @@ export function AccentViewport({
     };
 
     let camTransitionActive = playIntroSweep;
-    let targetFov = heroPreset.fov;
+    let targetFov = initialPreset.fov;
     if (playIntroSweep) {
-      setResponsivePresetPos(heroPreset, initW, initH, _desiredCamPos);
-      _desiredTarget.set(...heroPreset.target);
+      setResponsivePresetPos(initialPreset, initW, initH, _desiredCamPos);
+      _desiredTarget.set(...initialPreset.target);
     }
 
     startCameraTransitionRef.current = (presetId: CameraPresetId) => {
@@ -1532,7 +1583,8 @@ export function AccentViewport({
           }
         } else {
           const rig = ensureCarModel();
-          rig.setEngineOnlyMode(false);
+          rig.setEngineOnlyMode(engineOnlyModeRef.current);
+          contactShadowPlane.visible = !engineOnlyModeRef.current;
           rig.root.position.set(0, 0, 0);
           rig.root.scale.setScalar(1);
           rig.root.visible = true;

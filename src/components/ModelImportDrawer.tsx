@@ -278,24 +278,13 @@ export function ModelImportDrawer({
                   </button>
                 )}
 
-                {!isBundledHyundai && onUseBundledHyundai && (
-                  <button
-                    type="button"
-                    onClick={onUseBundledHyundai}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-white/30 hover:text-white"
-                  >
-                    <Box className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Studio Accent</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={onUseBuiltInModel}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/12 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:border-white/25 hover:text-white"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>CAD Cutaway</span>
+                  <span>2020 Accent GCC</span>
                 </button>
               </div>
 
