@@ -541,14 +541,15 @@ export function AccentViewport({
 
     const isInitDay = initialEnv.id === 'daylight';
     const floorMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(isInitDay ? initialEnv.floorHex : '#040609'),
+      color: new THREE.Color(isInitDay ? initialEnv.floorHex : '#05070b'),
       map: isInitDay ? textures.floorDiffuse : null,
       roughnessMap: isInitDay ? textures.floorRoughness : null,
-      roughness: isInitDay ? 0.36 : 0.62,
-      metalness: isInitDay ? 0.05 : 0.08,
-      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.32 : 0.24,
-      clearcoatRoughness: 0.32,
-      envMapIntensity: isInitDay ? 0.62 : 0.18,
+      roughness: isInitDay ? 0.36 : 0.72,
+      metalness: isInitDay ? 0.05 : 0.04,
+      specularIntensity: isInitDay ? 1.0 : 0.16,
+      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.32 : 0.12,
+      clearcoatRoughness: 0.42,
+      envMapIntensity: isInitDay ? 0.62 : 0.1,
     });
     const floorGeo = new THREE.CircleGeometry(15.2, 64);
     floorGeo.rotateX(-Math.PI / 2);
@@ -585,12 +586,13 @@ export function AccentViewport({
     // Subtle recessed architectural turntable plinth with refined clearcoat showroom sheen
     const plinthGeo = new THREE.CylinderGeometry(3.15, 3.22, 0.022, 72);
     const plinthMat = new THREE.MeshPhysicalMaterial({
-      color: isInitDay ? 0xd6dce4 : 0x070a10,
-      roughness: isInitDay ? 0.3 : 0.48,
-      metalness: isInitDay ? 0.08 : 0.12,
-      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.48 : 0.3,
-      clearcoatRoughness: 0.28,
-      envMapIntensity: isInitDay ? 0.68 : 0.24,
+      color: isInitDay ? 0xd6dce4 : 0x090c12,
+      roughness: isInitDay ? 0.3 : 0.62,
+      metalness: isInitDay ? 0.08 : 0.08,
+      specularIntensity: isInitDay ? 1.0 : 0.2,
+      clearcoat: isSoftwareGl ? 0 : isInitDay ? 0.48 : 0.18,
+      clearcoatRoughness: 0.36,
+      envMapIntensity: isInitDay ? 0.68 : 0.14,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = -0.011;
@@ -978,20 +980,22 @@ export function AccentViewport({
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.set(env.fogHex);
       }
-      floorMat.color.set(isDay ? env.floorHex : '#040609');
+      floorMat.color.set(isDay ? env.floorHex : '#05070b');
       floorMat.map = isDay ? textures.floorDiffuse : null;
       floorMat.roughnessMap = isDay ? textures.floorRoughness : null;
-      floorMat.roughness = isDay ? 0.36 : 0.62;
-      floorMat.metalness = isDay ? 0.05 : 0.08;
-      floorMat.clearcoat = isSoftwareGl ? 0 : isDay ? 0.32 : 0.24;
-      floorMat.envMapIntensity = isDay ? 0.62 : 0.18;
+      floorMat.roughness = isDay ? 0.36 : 0.72;
+      floorMat.metalness = isDay ? 0.05 : 0.04;
+      floorMat.specularIntensity = isDay ? 1.0 : 0.16;
+      floorMat.clearcoat = isSoftwareGl ? 0 : isDay ? 0.32 : 0.12;
+      floorMat.envMapIntensity = isDay ? 0.62 : 0.1;
       floorMat.needsUpdate = true;
       cycloramaMat.color.set(env.bgHex).lerp(new THREE.Color(env.floorHex), 0.35);
-      cycloramaMat.envMapIntensity = isDay ? 0.22 : 0.08;
-      plinthMat.color.set(isDay ? '#d6dce4' : '#070a10');
-      plinthMat.roughness = isDay ? 0.3 : 0.48;
-      plinthMat.metalness = isDay ? 0.08 : 0.12;
-      plinthMat.envMapIntensity = isDay ? 0.68 : 0.24;
+      cycloramaMat.envMapIntensity = isDay ? 0.22 : 0.06;
+      plinthMat.color.set(isDay ? '#d6dce4' : '#090c12');
+      plinthMat.roughness = isDay ? 0.3 : 0.62;
+      plinthMat.metalness = isDay ? 0.08 : 0.08;
+      plinthMat.specularIntensity = isDay ? 1.0 : 0.2;
+      plinthMat.envMapIntensity = isDay ? 0.68 : 0.14;
       inlayMat.color.set(isDay ? '#9aa4b2' : '#38414e');
       inlayMat.envMapIntensity = isDay ? 0.62 : 0.48;
       keyLight.color.set(env.keyColor);

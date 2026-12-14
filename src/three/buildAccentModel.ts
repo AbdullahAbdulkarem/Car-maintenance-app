@@ -270,15 +270,15 @@ export function buildAccent2020Model(
 
   const headlampLensMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0xf2f7ff,
+      color: 0xeaf3ff,
       metalness: 0.08,
       roughness: 0.03,
       transmission: useTransmission ? 0.88 : 0,
       ior: 1.5,
       transparent: true,
-      opacity: useTransmission ? 0.88 : 0.26,
+      opacity: useTransmission ? 0.86 : 0.18,
       clearcoat: 1.0,
-      envMapIntensity: 1.85,
+      envMapIntensity: 1.9,
       depthWrite: false,
     }),
   );
@@ -335,10 +335,10 @@ export function buildAccent2020Model(
 
   const chmslMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      emissive: new THREE.Color(0xff1e1e),
-      emissiveIntensity: 1.2,
-      roughness: 0.18,
+      color: 0x8b1118,
+      emissive: new THREE.Color(0xc81e1e),
+      emissiveIntensity: 0.42,
+      roughness: 0.22,
     }),
   );
 
@@ -554,7 +554,7 @@ export function buildAccent2020Model(
     rearCornerMesh.receiveShadow = true;
     root.add(rearCornerMesh);
 
-    // Rolled 3D steel inner wheel-arch return lips + upward-arching wheel-well liners
+    // Rolled 3D steel inner wheel-arch return lips + 100% light-tight arched wheel-well liners
     for (const az of [GCC_ACCENT_DIMS.frontAxleZ, GCC_ACCENT_DIMS.rearAxleZ]) {
       const archReturnLip = new THREE.Mesh(
         trackGeo(createGccWheelArchReturnLip(side, az, meshDensity)),
@@ -562,30 +562,33 @@ export function buildAccent2020Model(
       );
       root.add(archReturnLip);
 
+      // Explicit world-coordinate light-tight arch liner spanning full top, front & rear of wheel well
+      const rLiner = GCC_ACCENT_DIMS.archCutoutR - 0.002;
+      const archSeg = Math.max(24, Math.round(48 * meshDensity));
       const linerGeo = trackGeo(
-        new THREE.CylinderGeometry(
-          GCC_ACCENT_DIMS.archCutoutR - 0.008,
-          GCC_ACCENT_DIMS.archCutoutR - 0.008,
-          0.26,
-          Math.round(48 * meshDensity),
-          1,
-          true,
-          0,
-          Math.PI,
+        makeGridGeo(
+          archSeg,
+          6,
+          (ia, ix) => {
+            const angle = THREE.MathUtils.lerp(-0.22, Math.PI + 0.22, ia / archSeg);
+            const z = az - Math.cos(angle) * rLiner;
+            const y = Math.max(0.185, GCC_ACCENT_DIMS.archCenterY + Math.sin(angle) * rLiner);
+            const x = side * THREE.MathUtils.lerp(0.47, 0.835, ix / 6);
+            return [x, y, z];
+          },
+          side < 0,
         ),
       );
-      linerGeo.rotateZ(Math.PI / 2);
       const liner = new THREE.Mesh(linerGeo, deepBlackMat);
-      liner.position.set(side * 0.65, GCC_ACCENT_DIMS.archCenterY - 0.008, az);
       root.add(liner);
 
-      // Solid inner wheelhouse bulkhead so zero studio light leaks behind the wheels
+      // Solid inner wheelhouse bulkhead sealing the entire arch radius so zero light leaks behind tires
       const wheelhouseBack = new THREE.Mesh(
-        trackGeo(new THREE.CircleGeometry(GCC_ACCENT_DIMS.archCutoutR - 0.012, 32)),
+        trackGeo(new THREE.CircleGeometry(GCC_ACCENT_DIMS.archCutoutR + 0.02, 36)),
         deepBlackMat,
       );
       wheelhouseBack.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-      wheelhouseBack.position.set(side * 0.525, GCC_ACCENT_DIMS.archCenterY - 0.006, az);
+      wheelhouseBack.position.set(side * 0.48, GCC_ACCENT_DIMS.archCenterY - 0.004, az);
       root.add(wheelhouseBack);
     }
 
@@ -869,7 +872,7 @@ export function buildAccent2020Model(
       map: textures.lightGlowSprite,
       color: 0xf4f9ff,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
@@ -879,7 +882,7 @@ export function buildAccent2020Model(
       map: textures.lightGlowSprite,
       color: 0xff2626,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.28,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
@@ -889,7 +892,7 @@ export function buildAccent2020Model(
     const headlamp = buildGccHeadlampAssembly(
       side,
       {
-        deepBlack: deepBlackMat,
+        deepBlack: glossBlackMat,
         chrome: chromeMat,
         drlLed: drlBarMat,
         projectorBulb: halogenBulbMat,
@@ -901,10 +904,10 @@ export function buildAccent2020Model(
     );
     root.add(headlamp);
 
-    const [hx, hy, hz] = evalGccHeadlampPt(0.32, 0.5, side, 0.015);
+    const [hx, hy, hz] = evalGccHeadlampPt(0.44, 0.52, side, 0.0045);
     const hlSprite = new THREE.Sprite(headGlowSpriteMat);
-    hlSprite.position.set(hx, hy, hz + 0.012);
-    hlSprite.scale.set(0.28, 0.18, 1);
+    hlSprite.position.set(hx, hy, hz + 0.001);
+    hlSprite.scale.set(0.075, 0.055, 1);
     hlSprite.raycast = () => {};
     root.add(hlSprite);
     headGlowSprites.push(hlSprite);
@@ -954,8 +957,8 @@ export function buildAccent2020Model(
     root.add(outerTail);
 
     const tlSprite = new THREE.Sprite(tailGlowSpriteMat);
-    tlSprite.position.set(side * 0.6, 0.87, -2.18);
-    tlSprite.scale.set(0.5, 0.26, 1);
+    tlSprite.position.set(side * 0.56, 0.85, -2.14);
+    tlSprite.scale.set(0.24, 0.14, 1);
     tlSprite.raycast = () => {};
     root.add(tlSprite);
     tailGlowSprites.push(tlSprite);
@@ -1294,19 +1297,19 @@ export function buildAccent2020Model(
     doorSkin.receiveShadow = true;
     pivot.add(doorSkin);
 
-    // Inner sheetmetal perimeter flanges (gives door authentic thickness when open)
+    // Inner sheetmetal perimeter flanges tucked strictly inside outer door skin (zero clipping!)
     const doorEndCap = new THREE.Mesh(
-      trackGeo(createBeveledBoxGeometry(0.064, 0.62, 0.03, 0.008, 0.004)),
+      trackGeo(createBeveledBoxGeometry(0.044, 0.58, 0.026, 0.008, 0.004)),
       paintMat,
     );
-    doorEndCap.position.set(-side * 0.025, 0.03, -0.89);
+    doorEndCap.position.set(-side * 0.062, 0.03, -0.885);
     pivot.add(doorEndCap);
 
     const doorBottomHem = new THREE.Mesh(
-      trackGeo(createBeveledBoxGeometry(0.064, 0.026, 0.88, 0.008, 0.004)),
+      trackGeo(createBeveledBoxGeometry(0.044, 0.024, 0.85, 0.008, 0.004)),
       paintMat,
     );
-    doorBottomHem.position.set(-side * 0.025, -0.28, -0.45);
+    doorBottomHem.position.set(-side * 0.062, -0.275, -0.45);
     pivot.add(doorBottomHem);
 
     // Molded interior door card, cloth armrest, switches, chrome latch & speaker grille
